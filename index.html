@@ -1525,6 +1525,13 @@ tr.dayh td span{float:right}
   <div class="dlist" id="hfList" style="max-height:55vh;overflow:auto"></div>
   <div class="row" style="justify-content:flex-end"><button type="button" data-close>Annuler</button><button type="submit" class="primary">Relier</button></div>
 </form></dialog>
+<dialog id="dlgXL"><form id="fXL">
+  <h2>Liste des réservations de <span id="xlFor"></span></h2>
+  <p class="small muted" style="margin:0">Dans Google Drive, ouvrez le fichier (Excel ou Google Sheets), touchez « Partager » ou « Copier le lien », puis collez le lien ici. Le fichier est lu par le script du comité : aucune connexion Google n'est demandée, sur aucun appareil.</p>
+  <div class="field"><label for="xlUrl">Lien du fichier</label><input type="url" id="xlUrl" placeholder="https://docs.google.com/spreadsheets/d/… ou https://drive.google.com/file/d/…" required></div>
+  <div id="xlErr" class="msg err" hidden></div>
+  <div class="row" style="justify-content:space-between"><button type="button" class="mini" id="xlPick">Choisir dans le Drive</button><span class="row"><button type="button" data-close>Annuler</button><button type="submit" class="primary">Relier</button></span></div>
+</form></dialog>
 <dialog id="dlgRL"><form id="fRL">
   <h2>Rattacher des reçus fiscaux</h2>
   <p class="small muted" style="margin:0">Chaque fichier est rapproché d'un annonceur par son nom. Le SIREN, l'adresse et le numéro d'ordre lus dans le reçu complètent la fiche.</p>
@@ -5244,8 +5251,10 @@ $("nfTest").onclick=async()=>{
 $("jWho").addEventListener("change",renderJournal); $("jAct").addEventListener("change",renderJournal); $("jQ").addEventListener("input",renderJournal);
 
 /* ---------- version de l'application ---------- */
-const APP_VERSION="14.2", APP_DATE="2026-11-18";
+const APP_VERSION="14.4", APP_DATE="2026-11-23";
 const CHANGELOG=[
+  ["14.4","2026-11-23",["Liste Excel des réservations : reliée par son lien et toujours lue par le script Google du comité, sans jamais demander de connexion Google.","Réglages → HelloAsso → Tester vérifie aussi que le script sait lire les listes."]],
+  ["14.3","2026-11-23",["Réservations : plus de message « fenêtre Google bloquée » ; un bouton « Relire le fichier » apparaît quand une autorisation Google est nécessaire.","Cartes sur téléphone : les intitulés (Adultes, Enfants…) restent affichés après une actualisation."]],
   ["14.2","2026-11-18",["Liste Excel : si le script Google n'est pas encore à jour, lecture par le Drive comme avant, sans message d'erreur."]],
   ["14.1","2026-11-18",["La liste Excel des réservations est lue par le script Google du comité : plus de fenêtre Google bloquée sur téléphone.","L'actualisation automatique ne demande plus de connexion Google."]],
   ["14.0","2026-11-18",["Version téléphone : en-tête compact avec recherche derrière une icône, onglets en pastilles sans défilement de côté.","Tableaux affichés en cartes sur téléphone (événements, budget, encarts, stock, bilans…).","Opérations groupées par jour ; glisser une ligne vers la droite pour la vérifier, vers la gauche pour la modifier.","Saisie en panneau bas d'écran : montant en grand, événements récents en un toucher.","Fiche d'un événement : rubriques en liste sur téléphone, actions dans le menu ⋯."]],
@@ -5370,7 +5379,8 @@ async function xlRead(src,feuille,quiet){
   const hc=HA();
   if(hc.url&&hc.key){
     // lecture par le script Google du comité : aucune fenêtre de connexion, fonctionne sur tous les téléphones
-    let j={}; try{j=await haCall({action:"fichier",id:src.id});}catch(e){if(!/action inconnue/.test(e.message||""))throw e;}  // ancien script : on passe par le Drive
+    let j={}; try{j=await haCall({action:"fichier",id:src.id});}catch(e){if(/action inconnue/.test(e.message||""))throw new Error("le script Google n'est pas à jour : redéployez-le en « Nouvelle version » (guide, partie HelloAsso)");throw e;}
+    if(!j.data)throw new Error("le script n'a pas renvoyé le fichier");
     if(j.data){const bin=atob(j.data), u=new Uint8Array(bin.length);for(let i=0;i<bin.length;i++)u[i]=bin.charCodeAt(i);buf=u.buffer;}
   }
   if(buf){}
@@ -5396,14 +5406,16 @@ async function xlSync(name,src,quiet){
 }
 
 /* ---------- onglet Réservations de la fiche ---------- */
-let RESA_BUSY=false;
+let RESA_BUSY=false, XL_AUTH=false;
 async function resaRefresh(name,quiet){
   if(RESA_BUSY)return; RESA_BUSY=true; const r=resaOf(name), errs=[];
   try{
     if(r.ha&&r.ha.mode==="api"){try{await haSync(name);}catch(e){errs.push(e.message||String(e));}}
-    if(r.xl&&r.xl.id){try{await xlSync(name,null,quiet);}catch(e){if(e.message!=="SKIP"&&!(quiet&&/fenêtre|Google Drive n'est pas/.test(e.message||"")))errs.push("Liste Excel : "+(e.message||e));}}
+    if(r.xl&&r.xl.id){try{await xlSync(name,null,quiet);XL_AUTH=false;}catch(e){
+      if(e.message==="SKIP"||/fenêtre|bloqué/.test(e.message||""))XL_AUTH=true;
+      else if(!(quiet&&/Google Drive n'est pas/.test(e.message||"")))errs.push("Liste Excel : "+(e.message||e));}}
   }finally{RESA_BUSY=false;}
-  if(errs.length)flash(errs.join(" · "),true); else if(!quiet)flash("Réservations à jour.");
+  if(errs.length)flash(errs.join(" · "),true); else if(!quiet)flash(XL_AUTH?"HelloAsso à jour. Liste Excel : touchez « Relire le fichier ».":"Réservations à jour.");
   if(FICHE===name)renderResa(name);
 }
 function renderResa(name){
@@ -5416,7 +5428,7 @@ function renderResa(name){
   const row=(lbl,s,extra,act)=>`<tr><td><b>${lbl}</b>${extra?`<div class="small muted">${extra}</div>`:""}</td><td class="r num">${s?qfmt(+s.ad||0):"·"}</td><td class="r num">${s?qfmt(+s.en||0):"·"}</td><td class="small">${act||""}</td></tr>`;
   $("rsTable").innerHTML=`<thead><tr><th>Source</th><th class="r">Adultes</th><th class="r">Enfants</th><th></th></tr></thead><tbody>
     ${row("HelloAsso",ha,ha?`${esc(ha.titre||ha.fichier||"")} · ${ha.commandes||0} commande(s)${ha.mode==="api"?" · mis à jour le "+ago(ha.at):" · export du "+ago(ha.at)}${ha.autres&&Object.keys(ha.autres).length?`<br>Autres tarifs non comptés : ${esc(Object.entries(ha.autres).map(([k,v])=>`${k} (${v})`).join(", "))}`:""}`:"Pas encore relié.",w?`<button type="button" class="mini" id="rsHaLink">${ha?"Changer":"Relier un formulaire"}</button><button type="button" class="mini" id="rsHaFile">Importer un export</button>${ha?`<button type="button" class="mini" data-rsx="ha">Retirer</button>`:""}`:"")}
-    ${row("Liste Excel du Drive",xl,xl?`<a href="${esc(xl.u||"#")}" target="_blank" rel="noopener">${esc(xl.n||"")}</a> · feuille ${xl.feuilles&&xl.feuilles.length>1&&w?`<select id="rsSheet" aria-label="Feuille">${xl.feuilles.map(f=>`<option ${f===xl.feuille?"selected":""}>${esc(f)}</option>`).join("")}</select>`:esc(xl.feuille||"")} · ${xl.lignes||0} ligne(s) · colonnes ${esc(xl.colonnes||"")} · lu le ${ago(xl.at)}`:"Pas encore reliée.",w?`<button type="button" class="mini" id="rsXlLink">${xl?"Changer":"Choisir le fichier"}</button>${xl?`<button type="button" class="mini" data-rsx="xl">Retirer</button>`:""}`:"")}
+    ${row("Liste Excel du Drive",xl,xl?`<a href="${esc(xl.u||"#")}" target="_blank" rel="noopener">${esc(xl.n||"")}</a> · feuille ${xl.feuilles&&xl.feuilles.length>1&&w?`<select id="rsSheet" aria-label="Feuille">${xl.feuilles.map(f=>`<option ${f===xl.feuille?"selected":""}>${esc(f)}</option>`).join("")}</select>`:esc(xl.feuille||"")} · ${xl.lignes||0} ligne(s) · colonnes ${esc(xl.colonnes||"")} · lu le ${ago(xl.at)}`:"Pas encore reliée.",w?`${xl&&XL_AUTH?`<button type="button" class="mini primary" id="rsXlAuth">Relire le fichier (autoriser Google)</button>`:""}<button type="button" class="mini" id="rsXlLink">${xl?"Changer":"Choisir le fichier"}</button>${xl?`<button type="button" class="mini" data-rsx="xl">Retirer</button>`:""}`:"")}
     <tr><td><b>Ajustement</b><div class="small muted">invités, réservations sur place, corrections${adj.note?" · "+esc(adj.note):""}</div></td><td class="r">${w?`<input type="text" inputmode="numeric" id="rsAdjA" value="${adj.ad||""}" placeholder="0" style="width:64px;text-align:right" aria-label="Ajustement adultes">`:qfmt(+adj.ad||0)}</td><td class="r">${w?`<input type="text" inputmode="numeric" id="rsAdjE" value="${adj.en||""}" placeholder="0" style="width:64px;text-align:right" aria-label="Ajustement enfants">`:qfmt(+adj.en||0)}</td><td>${w?`<input type="text" id="rsAdjN" value="${esc(adj.note||"")}" placeholder="motif" style="width:140px" aria-label="Motif"><button type="button" class="mini" id="rsAdjS">OK</button>`:""}</td></tr>
   </tbody><tfoot><tr><th>Total</th><th class="r num">${qfmt(t.ad)}</th><th class="r num">${qfmt(t.en)}</th><th></th></tr></tfoot>`;
   $("rsDup").hidden=!dup.length;
@@ -5439,11 +5451,12 @@ function resaBudgetPlan(name){
 function wireResa(){
   const name=FICHE;
   document.addEventListener("click",async e=>{
-    const t=e.target.closest("#rsHaLink,#rsHaFile,#rsXlLink,#rsAdjS,[data-rsx],#rsBud,#rsSync"); if(!t||!FICHE)return;
+    const t=e.target.closest("#rsHaLink,#rsHaFile,#rsXlLink,#rsXlAuth,#rsAdjS,[data-rsx],#rsBud,#rsSync"); if(!t||!FICHE)return;
     const n=FICHE;
     try{
-      if(t.id==="rsSync"){const r=resaOf(n);if(r.xl&&r.xl.id&&!(HA().url&&HA().key))driveWarm();return resaRefresh(n);}
+      if(t.id==="rsSync"){const r=resaOf(n);if(r.xl&&r.xl.id&&(!(HA().url&&HA().key)||XL_AUTH))driveWarm();return resaRefresh(n);}
       if(t.id==="rsHaFile")return $("rsFile").click();
+      if(t.id==="rsXlAuth"){await driveToken();const c=await xlSync(n);XL_AUTH=false;flash(`Liste relue : ${c.ad} adulte(s), ${c.en} enfant(s).`);return renderResa(n);}
       if(t.id==="rsHaLink"){
         flash("Lecture des formulaires HelloAsso…");
         const j=await haCall({action:"forms"}), fs=(j.forms||[]).sort((a,b)=>String(b.debut||"").localeCompare(String(a.debut||"")));
@@ -5453,6 +5466,7 @@ function wireResa(){
         $("hfList").innerHTML=fs.map(f=>`<label class="drow"><input type="radio" name="hf" value="${esc(f.type+"|"+f.slug)}" ${f===guess?"checked":""}><span><b>${esc(f.titre)}</b> <span class="small muted">${esc(f.typeLbl||f.type)}${f.debut?" · "+fdate(String(f.debut).slice(0,10)):""}${f.etat?" · "+esc(f.etat):""}</span></span></label>`).join("");
         $("hfFor").textContent=n; $("dlgHF").showModal(); return;
       }
+      if(t.id==="rsXlLink"&&HA().url&&HA().key){$("xlUrl").value="";$("xlErr").hidden=true;$("xlFor").textContent=n;$("dlgXL").showModal();return;}
       if(t.id==="rsXlLink"){
         const l=await drivePick({multi:false,mime:"application/vnd.openxmlformats-officedocument.spreadsheetml.sheet,application/vnd.ms-excel,application/vnd.google-apps.spreadsheet,text/csv",title:"Choisir la liste des réservations"});
         if(!l.length)return; flash("Lecture de la liste…");
@@ -5551,11 +5565,12 @@ function cardify(root){
     if(!hr){delete t.dataset.cards;return;}
     const H=[];[...hr.cells].forEach(c=>{const n=+c.colSpan||1;for(let i=0;i<n;i++)H.push((c.textContent||"").trim());});
     if(H.length<4){delete t.dataset.cards;return;}
-    const sig=H.join("|")+"#"+t.querySelectorAll("tbody tr,tfoot tr").length;
-    if(t.dataset.cards===sig)return;
+    const sig=H.join("|");
+    if(t.dataset.cards===sig&&!t.querySelector("tbody tr:not([data-cl]),tfoot tr:not([data-cl])"))return;
     t.dataset.cards=sig;
     const ct=t.dataset.ct!=null?+t.dataset.ct:H.findIndex(h=>h);
     t.querySelectorAll("tbody tr,tfoot tr").forEach(tr=>{
+      tr.dataset.cl="1";
       const cells=[...tr.cells];
       if(cells.length===1||cells.length<=2&&cells.some(c=>c.colSpan>2)){tr.classList.add("full");return;}
       let col=0;
@@ -5622,6 +5637,31 @@ function rubHtml(name,tab,e){
   return `<nav class="fh-rub rub" aria-label="Rubriques de l'événement">${FICHE_TABS.filter(([k])=>k!=="apercu").map(([k,l])=>`<a href="${ficheHash(name,k)}"><span>${esc(l)}<small>${esc((info[k]||[""])[0])}</small></span><b>${esc((info[k]||["",""])[1]||"")}</b>${chev}</a>`).join("")}</nav>`;
 }
 
+
+/* liste Excel : reliée par son lien et lue par le script, sans connexion Google */
+$("fXL").addEventListener("submit",async ev=>{
+  ev.preventDefault(); const n=$("xlFor").textContent, u=$("xlUrl").value.trim();
+  const id=(u.match(/\/d\/([\w-]{20,})/)||u.match(/[?&]id=([\w-]{20,})/)||u.match(/^([\w-]{25,})$/)||[])[1];
+  if(!id){$("xlErr").textContent="Lien non reconnu : copiez le lien du fichier depuis Google Drive.";$("xlErr").hidden=false;return;}
+  $("xlErr").hidden=true; flash("Lecture de la liste…");
+  try{const j=await haCall({action:"fichier",id});
+    const c=await xlSync(n,{id,n:j.nom||"Liste des réservations",u:/^https?:/.test(u)?u:`https://drive.google.com/file/d/${id}/view`,m:j.mime||""});
+    $("dlgXL").close(); XL_AUTH=false; flash(`Liste lue : ${c.ad} adulte(s), ${c.en} enfant(s).`); renderResa(n);}
+  catch(e){$("xlErr").textContent=/action inconnue/.test(e.message||"")?"Le script Google n'est pas à jour : redéployez-le en « Nouvelle version » (guide, partie HelloAsso).":(e.message||String(e));$("xlErr").hidden=false;}
+});
+$("xlPick").onclick=async()=>{
+  try{const l=await drivePick({multi:false,mime:"application/vnd.openxmlformats-officedocument.spreadsheetml.sheet,application/vnd.ms-excel,application/vnd.google-apps.spreadsheet,text/csv",title:"Choisir la liste des réservations"});
+    if(l.length){$("xlUrl").value=l[0].u||`https://drive.google.com/file/d/${l[0].id}/view`;$("fXL").requestSubmit();}}
+  catch(e){$("xlErr").textContent=e.message||String(e);$("xlErr").hidden=false;}
+};
+// test des réglages : vérifie aussi que le script sait lire les fichiers
+$("haTest").onclick=async()=>{
+  try{await run(store.commit([{t:"merge",col:"parametres",id:"general",data:{helloasso:{url:$("haUrl").value.trim(),key:$("haKey").value.trim()}}}],[]),null);
+    const j=await haCall({action:"forms"}); let f="";
+    try{await haCall({action:"fichier",id:"test"});}catch(e){f=/action inconnue/.test(e.message||"")?" Attention : le script n'est pas à jour, il ne sait pas lire les listes Excel (redéployez-le en « Nouvelle version »).":"";}
+    flash(`HelloAsso relié : ${(j.forms||[]).length} formulaire(s) trouvé(s).${f||" Lecture des listes Excel : prête."}`,!!f);}
+  catch(e){flash(e.message||String(e),true);}
+};
 </script>
 </body>
 </html>
