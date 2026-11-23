@@ -720,7 +720,8 @@ tr.dayh td span{float:right}
   table[data-cards] tr.full td{font-weight:600}
   table[data-cards] tr.total,table[data-cards] tr.sub{background:var(--accent-soft)}
   table[data-cards] td input,table[data-cards] td select{width:100%;box-sizing:border-box}
-  .scroll:has(>table[data-cards]){overflow:visible}
+  .scroll:has(>table[data-cards]){overflow-x:hidden;overflow-y:auto}
+  .scroll:has(>table[data-cards]):not([style*="max-height"]){overflow:visible}
   /* opérations : glisser pour vérifier */
   tr.lr{touch-action:pan-y;transition:transform .18s ease-out}
   tr.lr.swiping{transition:none}
@@ -5251,8 +5252,9 @@ $("nfTest").onclick=async()=>{
 $("jWho").addEventListener("change",renderJournal); $("jAct").addEventListener("change",renderJournal); $("jQ").addEventListener("input",renderJournal);
 
 /* ---------- version de l'application ---------- */
-const APP_VERSION="14.4", APP_DATE="2026-11-23";
+const APP_VERSION="14.5", APP_DATE="2026-11-23";
 const CHANGELOG=[
+  ["14.5","2026-11-23",["Téléphone : le journal des connexions (Réglages) ne déborde plus sur les autres cadres."]],
   ["14.4","2026-11-23",["Liste Excel des réservations : reliée par son lien et toujours lue par le script Google du comité, sans jamais demander de connexion Google.","Réglages → HelloAsso → Tester vérifie aussi que le script sait lire les listes."]],
   ["14.3","2026-11-23",["Réservations : plus de message « fenêtre Google bloquée » ; un bouton « Relire le fichier » apparaît quand une autorisation Google est nécessaire.","Cartes sur téléphone : les intitulés (Adultes, Enfants…) restent affichés après une actualisation."]],
   ["14.2","2026-11-18",["Liste Excel : si le script Google n'est pas encore à jour, lecture par le Drive comme avant, sans message d'erreur."]],
