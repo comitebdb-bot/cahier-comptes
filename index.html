@@ -732,8 +732,69 @@ tr.dayh td span{float:right}
   .swhint{display:block;text-align:center;font-size:12px;color:var(--muted);margin:6px 0 0}
 }
 @media (min-width:701px){.swhint{display:none}}
+/* ================= v15 : ergonomie téléphone ================= */
+#ptr{position:fixed;left:50%;top:calc(env(safe-area-inset-top) + 8px);transform:translate(-50%,-70px);z-index:60;width:40px;height:40px;border-radius:20px;background:var(--surface);border:1px solid var(--line);display:flex;align-items:center;justify-content:center;color:var(--accent);box-shadow:0 6px 20px rgba(0,0,0,.3);transition:transform .2s;pointer-events:none}
+#ptr svg{width:20px;height:20px}
+#ptr.spin svg{animation:ptrspin .8s linear infinite}
+@keyframes ptrspin{to{transform:rotate(360deg)}}
+.cft{display:none}
+.pkw{display:block;position:relative}
+#pkList{display:flex;flex-direction:column;max-height:60vh;overflow:auto;margin-top:8px}
+#pkList button{all:unset;box-sizing:border-box;display:flex;align-items:center;justify-content:space-between;gap:10px;min-height:48px;padding:0 12px;border-bottom:1px solid var(--line);font-size:16px;cursor:pointer;color:var(--ink)}
+#pkList button.on{color:var(--accent);font-weight:600}
+#pkList button.on::after{content:"✓"}
+#pkList .pkg{padding:12px 12px 4px;font-size:12px;text-transform:uppercase;letter-spacing:.05em;color:var(--muted)}
+.soir-big{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:10px}
+.soir-big a,.soir-big button{min-height:84px;border-radius:16px;display:flex;flex-direction:column;align-items:flex-start;justify-content:center;gap:4px;padding:12px 14px;font-size:16px;font-weight:600;text-decoration:none;color:var(--ink);background:var(--surface);border:1px solid var(--line);text-align:left}
+.soir-big a small,.soir-big button small{font-size:12.5px;font-weight:400;color:var(--muted)}
+.soir-big .prim{background:var(--accent-soft);border-color:var(--accent)}
+.cv{display:flex;align-items:center;gap:12px;padding:10px 4px;border-bottom:1px solid var(--line);min-height:52px}
+.cv .nm{flex:1;min-width:0;display:flex;flex-direction:column;gap:1px}
+.cv .nm b{font-weight:500;font-size:15.5px;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
+.cv .nm small{font-size:12.5px;color:var(--muted)}
+.cv button.arr{min-width:96px;min-height:40px;border-radius:12px}
+.cv.ok{opacity:.55}
+.cv.ok button.arr{background:var(--good-soft);color:var(--good);border-color:var(--good)}
+@media (max-width:700px){
+  /* toutes les fenêtres deviennent des panneaux qui montent du bas */
+  dialog{margin:auto 0 0 !important;width:100vw !important;max-width:100vw !important;max-height:92vh;border-radius:22px 22px 0 0 !important;border-width:1px 0 0 !important;padding:6px 16px calc(14px + env(safe-area-inset-bottom)) !important;box-sizing:border-box;overflow-y:auto;overscroll-behavior:contain;height:auto !important}
+  dialog[open]{animation:sheet .22s ease-out}
+  dialog::before{content:"";display:block;width:44px;height:5px;border-radius:3px;background:var(--line);margin:4px auto 10px;position:sticky;top:0;z-index:3}
+  #fE::before{display:none}
+  dialog form>.row:last-child,dialog form>.row.between:last-child{position:sticky;bottom:calc(-14px - env(safe-area-inset-bottom));background:var(--surface);padding:10px 0 calc(10px + env(safe-area-inset-bottom));margin-bottom:calc(-14px - env(safe-area-inset-bottom));z-index:2;border-top:1px solid var(--line)}
+  html[data-theme=nuit] dialog form>.row:last-child{background:#121930}
+  dialog.dragging{transition:none !important}
+  .pkw>select{pointer-events:none}
+  /* filtres repliés : seul le filtre actif reste visible */
+  .cft{display:inline-flex;align-items:center;gap:6px}
+  .chips.cfold:not(.open)>*:not(.on):not(.cft){display:none !important}
+  .chips.cfold.open{padding:8px;border:1px solid var(--line);border-radius:14px;background:var(--surface)}
+  /* cartes résumées : le détail s'ouvre au toucher */
+  table[data-cards] tr.cmp:not(.open) td.mo{display:none}
+  table[data-cards] tr.cmp::after{content:"Voir le détail ▾";grid-column:1 / -1;font-size:12.5px;color:var(--accent);order:99}
+  table[data-cards] tr.cmp.open::after{content:"Masquer le détail ▴"}
+  /* réglages en sections repliables */
+  #v-reglages .card.acc>:first-child{cursor:pointer}
+  #v-reglages .card.acc:not(.open)>:not(:first-child){display:none !important}
+  #v-reglages .card.acc h2::after{content:" ▾";color:var(--muted);font-size:.8em}
+  #v-reglages .card.acc.open h2::after{content:" ▴"}
+  /* fiche d'un événement : en-tête compact */
+  .fh-id>nav{display:none}
+  .fh-title h2{font-size:22px;line-height:1.2}
+  /* « À faire » : glisser pour remettre à plus tard */
+  ul.todo li{touch-action:pan-y;transition:transform .18s ease-out;background:var(--surface)}
+  ul.todo li.swiping{transition:none}
+  /* zones sûres */
+
+}
+
+/* v16 : lecture des tickets */
+.scanbtn{display:flex;align-items:center;justify-content:center;gap:8px;width:100%;min-height:48px;border:1px dashed var(--accent);border-radius:12px;background:var(--accent-soft);color:var(--accent);font-weight:600}
+.ocrf{outline:2px solid var(--accent);outline-offset:1px}
+.msg.ok{color:var(--good)}
+@media (max-width:880px){#fE>.scanbtn{order:-8}#fE>#eScanS{order:-8}}
 </style>
-<script>try{document.documentElement.dataset.theme=localStorage.getItem('cahier-theme')||'nuit'}catch(e){document.documentElement.dataset.theme='nuit'}</script>
+<script>try{document.documentElement.dataset.theme=localStorage.getItem('cahier-theme')||(matchMedia('(prefers-color-scheme: light)').matches?'jour':'nuit')}catch(e){document.documentElement.dataset.theme='nuit'}</script>
 <link rel="manifest" href="manifest.webmanifest">
 <meta name="theme-color" content="#f4f6f5" media="(prefers-color-scheme: light)">
 <meta name="theme-color" content="#0f1513" media="(prefers-color-scheme: dark)">
@@ -1121,6 +1182,19 @@ tr.dayh td span{float:right}
       <div class="scroll"><table id="docTable"></table></div>
     </div>
   </section>
+  <section class="view" id="v-soiree">
+    <div class="card">
+      <h2>Mode soirée</h2>
+      <p class="small muted" style="margin:0">L'essentiel pour le soir de l'événement, sur un seul écran.</p>
+      <div class="tiles" id="svHead"></div>
+      <div class="soir-big" id="svBig"></div>
+    </div>
+    <div class="card">
+      <div class="row between"><h2>Convives</h2><div class="chips" id="svFilt"></div></div>
+      <input type="search" id="svQ" placeholder="Rechercher un nom" aria-label="Rechercher un convive">
+      <div id="svList"></div>
+    </div>
+  </section>
   <section class="view" id="v-resa">
     <div class="card">
       <div class="row between"><h2>Réservations des repas</h2><button type="button" id="rsSync">Actualiser</button></div>
@@ -1203,6 +1277,7 @@ tr.dayh td span{float:right}
 <dialog id="dlgNew" class="sheet"><h2>Nouveau</h2><div class="grid">
   <button type="button" class="w" data-quick="depense"><span class="ic">−</span>Dépense</button>
   <button type="button" class="w" data-quick="recette"><span class="ic">+</span>Recette</button>
+  <button type="button" class="w" data-quick="scan"><span class="ic">▣</span>Scanner un ticket</button>
   <button type="button" class="w" data-quick="virement"><span class="ic">⇄</span>Virement</button>
   <button type="button" class="ws" data-quick="reception"><span class="ic">↓</span>Réception</button>
   <button type="button" class="ws" data-quick="sortie"><span class="ic">↑</span>Sortie stock</button>
@@ -1227,6 +1302,9 @@ tr.dayh td span{float:right}
 <!-- opération -->
 <dialog id="dlgE"><form id="fE">
   <h2 id="eTitle">Nouvelle opération</h2>
+  <button type="button" id="eScan" class="scanbtn"><svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linejoin="round" aria-hidden="true"><path d="M4 8h3l2-3h6l2 3h3v11H4z"></path><circle cx="12" cy="13" r="3.5"></circle></svg>Scanner un ticket ou une facture</button>
+  <input type="file" id="eScanF" accept="image/*,application/pdf" hidden>
+  <p class="msg" id="eScanS" hidden></p>
   <div class="grid2">
     <div class="field"><label for="eAcc">Compte</label><select id="eAcc"><option value="CC">Compte courant</option><option value="LA">Livret A</option></select></div>
     <div class="field"><label for="eDate">Date</label><input type="date" id="eDate" required><div class="dq"><button type="button" class="link small" data-dset="0">Aujourd'hui</button><button type="button" class="link small" data-dset="-1">Hier</button></div></div>
@@ -1533,6 +1611,12 @@ tr.dayh td span{float:right}
   <div id="xlErr" class="msg err" hidden></div>
   <div class="row" style="justify-content:space-between"><button type="button" class="mini" id="xlPick">Choisir dans le Drive</button><span class="row"><button type="button" data-close>Annuler</button><button type="submit" class="primary">Relier</button></span></div>
 </form></dialog>
+<dialog id="dlgPick"><form method="dialog">
+  <h2 id="pkTitle">Choisir</h2>
+  <input type="search" id="pkQ" placeholder="Rechercher" aria-label="Rechercher dans la liste">
+  <div id="pkList"></div>
+</form></dialog>
+<div id="ptr" aria-hidden="true"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round"><path d="M20 12a8 8 0 1 1-2.3-5.7"></path><path d="M20 4v5h-5"></path></svg></div>
 <dialog id="dlgRL"><form id="fRL">
   <h2>Rattacher des reçus fiscaux</h2>
   <p class="small muted" style="margin:0">Chaque fichier est rapproché d'un annonceur par son nom. Le SIREN, l'adresse et le numéro d'ordre lus dans le reçu complètent la fiche.</p>
@@ -2662,9 +2746,9 @@ const SUBS={
   stock:[["stock","Articles"],["mouvements","Mouvements"],["buvette","Analyse buvette"]],
   rap:[["synthese","Bilan de l'année"],["editions","Comparer les éditions"],["tresorerie","Trésorerie prévisionnelle"],["presentation","Présentation"],["controles","Vérifications"],["journal","Historique"]]
 };
-const FICHE_TABS=[["apercu","Vue d'ensemble"],["budget","Budget"],["resa","Réservations"],["caisse","Caisse"],["buvette","Buvette"],["stock","Stock"],["comparer","Comparer"],["docs","Documents"],["ops","Opérations"]];
+const FICHE_TABS=[["apercu","Vue d'ensemble"],["soiree","Mode soirée"],["budget","Budget"],["resa","Réservations"],["caisse","Caisse"],["buvette","Buvette"],["stock","Stock"],["comparer","Comparer"],["docs","Documents"],["ops","Opérations"]];
 const ALIAS={ecritures:"operations",budget:"evenements",previsionnel:"evenements",acces:"reglages",stockev:"stock",evenement:"evenements"};
-const VIEWS={resa:()=>renderResa(FICHE),documents:()=>renderDocuments(),evdocs:()=>renderEvDocs(FICHE),accueil:renderAccueil,synthese:renderSynthese,ecritures:renderLines,evenements:renderEvenements,previsionnel:renderPrev,evenement:renderEvent,editions:renderEditions,encarts:renderEncarts,rapprochement:renderRap,presentation:renderPres,controles:renderControles,journal:renderJournal,reglages:renderReglages,stock:renderStock,stockev:renderStockEv,mouvements:renderMvts,buvette:renderBuvette};
+const VIEWS={soiree:()=>renderSoiree(FICHE),resa:()=>renderResa(FICHE),documents:()=>renderDocuments(),evdocs:()=>renderEvDocs(FICHE),accueil:renderAccueil,synthese:renderSynthese,ecritures:renderLines,evenements:renderEvenements,previsionnel:renderPrev,evenement:renderEvent,editions:renderEditions,encarts:renderEncarts,rapprochement:renderRap,presentation:renderPres,controles:renderControles,journal:renderJournal,reglages:renderReglages,stock:renderStock,stockev:renderStockEv,mouvements:renderMvts,buvette:renderBuvette};
 let FICHE=null;
 const ficheHash=(name,tab)=>"#fiche/"+(tab||"apercu")+"/"+slug(name);
 let FICHE_NEW=null;
@@ -2717,6 +2801,7 @@ function renderFiche(name,tab){
     showView("evenement"); renderEvent();
   } else if(tab==="caisse"){showView("evenement"); renderCaisse({name});}
   else if(tab==="budget"){showView("previsionnel"); renderPrev();}
+  else if(tab==="soiree"){showView("soiree"); renderSoiree(name);}
   else if(tab==="resa"){showView("resa"); renderResa(name); const r=resaOf(name), old=[r.ha&&r.ha.mode==="api"&&r.ha.at,r.xl&&r.xl.at].filter(Boolean).sort()[0]; if(old&&Date.now()-Date.parse(old)>3600000&&(canWrite()))resaRefresh(name,true);}
   else if(tab==="buvette"){showView("buvette"); renderBuvette();}
   else if(tab==="stock"){showView("stockev"); renderStockEv();}
@@ -4419,12 +4504,12 @@ function renderHero(cc,la){
 }
 
 /* ================= v8 : thème et orbite des événements ================= */
-function setTheme(t){
-  document.documentElement.dataset.theme=t; try{localStorage.setItem("cahier-theme",t);}catch(e){}
+function setTheme(t,init){
+  document.documentElement.dataset.theme=t; if(!init)try{localStorage.setItem("cahier-theme",t);}catch(e){}
   document.querySelectorAll('meta[name="theme-color"]').forEach(m=>{m.removeAttribute("media");m.content=t==="nuit"?"#090d1c":"#f4f6f5";});
   document.querySelectorAll("[data-theme-toggle]").forEach(b=>{b.lastChild.textContent=t==="nuit"?"Thème clair":"Thème nuit";});
 }
-setTheme(document.documentElement.dataset.theme||"nuit");
+setTheme(document.documentElement.dataset.theme||"nuit",true);
 document.addEventListener("click",e=>{if(e.target.closest("[data-theme-toggle]"))setTheme(document.documentElement.dataset.theme==="nuit"?"jour":"nuit");});
 const calm=()=>matchMedia("(prefers-reduced-motion: reduce)").matches;
 let heroShown=false;
@@ -4645,8 +4730,9 @@ function openDocAdd(c){
   $("dYearF").hidden=c.kind!=="gen";
   $("dFile").accept=c.kind==="ann-logo"?"image/*,application/pdf,.svg,.ai,.eps":"image/*,application/pdf,.doc,.docx,.xls,.xlsx,.odt,.ods";
   $("dFile").multiple=c.kind!=="ann-logo"&&c.kind!=="ann-recu";
-  $("dDriveB").disabled=$("dDev").disabled=!driveOn();
-  $("dNoDrive").hidden=driveOn();
+  const viaScript=!!(HA().url&&HA().key);
+  $("dDriveB").disabled=!driveOn(); $("dDev").disabled=!driveOn()&&!viaScript;
+  $("dNoDrive").hidden=driveOn()||viaScript;
   $("dUrl").value=""; $("dName").value=""; $("dErr").hidden=true; $("dProg").hidden=true;
   $("dlgDoc").showModal();
 }
@@ -4828,7 +4914,7 @@ async function makeRecu(a,y,opts){
   const num=c.num||nextCerfa(), bytes=await cerfaBytes(a,y,c,num);
   const name=`COMITE_BDB_CERFA_encart_${y}_${a.nom.replace(/[^\wÀ-ÿ-]+/g,"_")}.pdf`;
   let doc={n:name,m:"application/pdf",t:"recu",d:today()};
-  if(driveOn()){const r=await driveUpload(new File([bytes],name,{type:"application/pdf"}),[String(y),"Reçus fiscaux"],name);doc=Object.assign(doc,{u:r.webViewLink,id:r.id});}
+  if(driveOn()||(HA().url&&HA().key)){const r=await driveUpload(new File([bytes],name,{type:"application/pdf"}),[String(y),"Reçus fiscaux"],name);doc=Object.assign(doc,{u:r.webViewLink,id:r.id});}
   else download(new Blob([bytes],{type:"application/pdf"}),name);
   const enc=JSON.parse(JSON.stringify(a.encarts)); enc[y]=Object.assign(enc[y],{recu:doc,num,cerfa:enc[y].cerfa&&enc[y].cerfa!=="refuse"?enc[y].cerfa:"afaire"});
   const ops=[{t:"update",col:"annonceurs",id:a.id,data:{encarts:enc}}];
@@ -5252,8 +5338,10 @@ $("nfTest").onclick=async()=>{
 $("jWho").addEventListener("change",renderJournal); $("jAct").addEventListener("change",renderJournal); $("jQ").addEventListener("input",renderJournal);
 
 /* ---------- version de l'application ---------- */
-const APP_VERSION="14.5", APP_DATE="2026-11-23";
+const APP_VERSION="16.0", APP_DATE="2026-11-24";
 const CHANGELOG=[
+  ["16.0","2026-11-24",["Scanner un ticket ou une facture (photo ou PDF) : montant, date, fournisseur, n° de facture, moyen de paiement et catégorie préremplis ; le document est joint à l'opération.","Les pièces jointes, logos et reçus fiscaux sont envoyés dans le Drive par le script du comité : plus besoin de se connecter à Google."]],
+  ["15.0","2026-11-24",["Téléphone : toutes les fenêtres s'ouvrent depuis le bas et se ferment en glissant vers le bas ; boutons Enregistrer toujours visibles.","Listes de choix longues (événement, catégorie, article…) : panneau avec recherche.","Filtres repliés derrière un bouton « Filtres » ; cartes résumées (3 informations), détail au toucher.","Réglages en sections repliables.","Tirer vers le bas pour actualiser ; glisser depuis le bord gauche pour revenir ; « À faire » : glisser vers la gauche pour remettre à demain.","Mode soirée dans chaque événement : convives (HelloAsso + liste Excel) à cocher à l'arrivée, encaissement sur place, caisse, sorties de stock.","Thème clair ou sombre selon le réglage du téléphone, tant qu'aucun choix n'a été fait."]],
   ["14.5","2026-11-23",["Téléphone : le journal des connexions (Réglages) ne déborde plus sur les autres cadres."]],
   ["14.4","2026-11-23",["Liste Excel des réservations : reliée par son lien et toujours lue par le script Google du comité, sans jamais demander de connexion Google.","Réglages → HelloAsso → Tester vérifie aussi que le script sait lire les listes."]],
   ["14.3","2026-11-23",["Réservations : plus de message « fenêtre Google bloquée » ; un bouton « Relire le fichier » apparaît quand une autorisation Google est nécessaire.","Cartes sur téléphone : les intitulés (Adultes, Enfants…) restent affichés après une actualisation."]],
@@ -5312,16 +5400,17 @@ function resaTot(r){
 }
 // compte des billets à partir de lignes {tarif, statut, montant, nom}
 function countTickets(rows){
-  const out={ad:0,en:0,autres:{},montant:0,billets:0,commandes:new Set(),noms:new Set(),prix:{}};
+  const out={ad:0,en:0,autres:{},montant:0,billets:0,commandes:new Set(),noms:new Set(),prix:{}}, grp=new Map();
   for(const r of rows){
     if(RESA_SKIP.test(r.statut||""))continue;
     const k=tarifKind(r.tarif);
-    if(k){out[k]++;out.billets++;if(+r.montant>0)out.prix[k]=+r.montant;}
+    if(k){out[k]++;out.billets++;if(+r.montant>0)out.prix[k]=+r.montant;
+      const gk=String(r.cmd||r.nom2||r.nom||Math.random()), g=grp.get(gk)||{id:String(r.cmd||gk).slice(0,40),n:String(r.nom2||r.nom||"").trim(),ad:0,en:0}; g[k]++; grp.set(gk,g);}
     else if(r.tarif)out.autres[r.tarif]=(out.autres[r.tarif]||0)+1;
     out.montant+=+r.montant||0; if(r.cmd)out.commandes.add(r.cmd);
     for(const n of [r.nom,r.nom2])if(n)out.noms.add(strip(n).trim());
   }
-  return {ad:out.ad,en:out.en,autres:out.autres,montant:round2(out.montant),commandes:out.commandes.size,noms:[...out.noms].filter(Boolean).slice(0,400),prix:out.prix};
+  return {ad:out.ad,en:out.en,autres:out.autres,montant:round2(out.montant),commandes:out.commandes.size,noms:[...out.noms].filter(Boolean).slice(0,400),prix:out.prix,part:[...grp.values()].slice(0,400)};
 }
 async function saveResa(name,patch,texte){
   const m=S.evenements.find(e=>eventKey(e.nom).parent===name), r=Object.assign({},(m&&m.resa)||{},patch);
@@ -5359,9 +5448,9 @@ function xlCount(rows){
   for(let i=0;i<Math.min(rows.length,15);i++){
     const H=(rows[i]||[]).map(x=>strip(x));
     const cA=H.findIndex(x=>/adulte/.test(x)), cE=H.findIndex(x=>/enfant/.test(x)), cT=H.findIndex(x=>/^(tarif|repas|formule|menu)/.test(x)), cN=H.findIndex(x=>/^nom/.test(x)), cQ=H.findIndex(x=>/^(nombre|nb|qte|quantite|personnes)/.test(x));
-    const cS=H.findIndex(x=>/annul/.test(x));
+    const cS=H.findIndex(x=>/annul/.test(x)), cP=H.findIndex(x=>/^(paye|regle|paiement|reglement)/.test(x)), cF=H.findIndex(x=>/^prenom/.test(x));
     if(cA<0&&cE<0&&cT<0)continue;
-    let ad=0,en=0,lignes=0; const noms=new Set(), ignor=[];
+    let ad=0,en=0,lignes=0; const noms=new Set(), ignor=[], part=[];
     for(const r of rows.slice(i+1)){
       if(!r||r.every(v=>v==null||String(v).trim()===""))continue;
       if(cN>=0&&/^total/i.test(String(r[cN]||"")))continue;
@@ -5371,8 +5460,9 @@ function xlCount(rows){
       else{const k=tarifKind(r[cT]);const q=cQ>=0?(parseNum(r[cQ])||1):1;if(k==="ad")a=q;else if(k==="en")e=q;else if(r[cT])ignor.push(String(r[cT]));}
       if(!a&&!e)continue;
       ad+=a;en+=e;lignes++; if(cN>=0&&r[cN])noms.add(strip(r[cN]).trim());
+      const pv=cP>=0?String(r[cP]==null?"":r[cP]).trim():""; part.push({id:"l"+lignes,n:[cN>=0?r[cN]:"",cF>=0?r[cF]:""].filter(Boolean).join(" ").trim(),ad:a,en:e,p:cP<0?"":/^(oui|o|x|1|ok|paye|réglé|regle)/i.test(pv)?"payé":pv?"à payer ("+pv+")":"à payer"});
     }
-    return {ad:round2(ad),en:round2(en),lignes,noms:[...noms].slice(0,400),entete:i+1,colonnes:[cA>=0?rows[i][cA]:null,cE>=0?rows[i][cE]:null,cT>=0?rows[i][cT]:null].filter(Boolean).join(", "),ignores:[...new Set(ignor)].slice(0,8)};
+    return {ad:round2(ad),en:round2(en),lignes,part:part.slice(0,400),noms:[...noms].slice(0,400),entete:i+1,colonnes:[cA>=0?rows[i][cA]:null,cE>=0?rows[i][cE]:null,cT>=0?rows[i][cT]:null].filter(Boolean).join(", "),ignores:[...new Set(ignor)].slice(0,8)};
   }
   return null;
 }
@@ -5635,7 +5725,7 @@ function rubHtml(name,tab,e){
   if(tab!=="apercu"){const l=(FICHE_TABS.find(x=>x[0]===tab)||[,""])[1];return `<div class="fh-rub rubback"><a href="${ficheHash(name,"apercu")}"><svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" aria-hidden="true"><path d="M15 6l-6 6 6 6"></path></svg>Vue d'ensemble</a><b>${esc(l)}</b></div>`;}
   const L=pvLines(name), prev=L.length?sumOf(L,l=>(l.sens==="rec"?1:-1)*(+l.montant||0)):null, t=resaTot(resaOf(name));
   let nd=0; try{nd=allDocs().filter(d=>d.evenement&&eventKey(d.evenement).parent===name).length;}catch(err){}
-  const info={budget:[L.length?`${L.length} ligne(s)`:"à préparer",prev!=null?"prévu "+sg(prev):""],resa:[t.ad+t.en?"HelloAsso et liste du Drive":"aucune source reliée",t.ad+t.en?qfmt(t.ad+t.en)+" repas":""],caisse:["fond de caisse et comptages",""],buvette:["ventes, prix, marge",""],stock:["sorties et retours",""],comparer:["avec les éditions précédentes",""],docs:["factures, devis, contrats",nd?String(nd):""],ops:[e?`${e.lines.length} opération(s)`:"aucune opération",e?sg(e.res):""]};
+  const info={soiree:["convives, caisse, sorties de stock",t.ad+t.en?qfmt(t.ad+t.en)+" repas":""],budget:[L.length?`${L.length} ligne(s)`:"à préparer",prev!=null?"prévu "+sg(prev):""],resa:[t.ad+t.en?"HelloAsso et liste du Drive":"aucune source reliée",t.ad+t.en?qfmt(t.ad+t.en)+" repas":""],caisse:["fond de caisse et comptages",""],buvette:["ventes, prix, marge",""],stock:["sorties et retours",""],comparer:["avec les éditions précédentes",""],docs:["factures, devis, contrats",nd?String(nd):""],ops:[e?`${e.lines.length} opération(s)`:"aucune opération",e?sg(e.res):""]};
   return `<nav class="fh-rub rub" aria-label="Rubriques de l'événement">${FICHE_TABS.filter(([k])=>k!=="apercu").map(([k,l])=>`<a href="${ficheHash(name,k)}"><span>${esc(l)}<small>${esc((info[k]||[""])[0])}</small></span><b>${esc((info[k]||["",""])[1]||"")}</b>${chev}</a>`).join("")}</nav>`;
 }
 
@@ -5664,6 +5754,312 @@ $("haTest").onclick=async()=>{
     flash(`HelloAsso relié : ${(j.forms||[]).length} formulaire(s) trouvé(s).${f||" Lecture des listes Excel : prête."}`,!!f);}
   catch(e){flash(e.message||String(e),true);}
 };
+/* ================= v15 : ergonomie téléphone ================= */
+const MOB=()=>matchMedia("(max-width:700px)").matches;
+const buzz=()=>{try{navigator.vibrate&&navigator.vibrate(12);}catch(e){}};
+
+/* --- thème : suit le téléphone tant qu'aucun choix n'a été fait --- */
+try{matchMedia("(prefers-color-scheme: light)").addEventListener("change",ev=>{if(!localStorage.getItem("cahier-theme"))setTheme(ev.matches?"jour":"nuit",true);});}catch(e){}
+
+/* --- panneaux du bas : glisser vers le bas pour fermer --- */
+(function(){
+  let d=null,y0=0,dy=0,ok=false;
+  document.addEventListener("touchstart",e=>{
+    if(!MOB())return; const dl=e.target.closest("dialog[open]"); if(!dl)return;
+    const r=dl.getBoundingClientRect(), y=e.touches[0].clientY;
+    if(dl.scrollTop>0&&y-r.top>60)return;
+    if(e.target.closest("input,textarea,select,button,a,.pkw,#pkList"))return;
+    d=dl;y0=y;dy=0;ok=dl.scrollTop<=0;
+  },{passive:true});
+  document.addEventListener("touchmove",e=>{
+    if(!d||!ok)return; dy=e.touches[0].clientY-y0;
+    if(dy>0){d.classList.add("dragging");d.style.transform=`translateY(${dy}px)`;}
+  },{passive:true});
+  document.addEventListener("touchend",()=>{
+    if(!d)return; const dl=d; d=null; dl.classList.remove("dragging"); dl.style.transform="";
+    if(dy>110){dl.close();buzz();}
+  });
+})();
+
+/* --- listes de choix longues : panneau avec recherche --- */
+let PK=null;
+function pkOpen(sel){
+  PK=sel;
+  const lab=(sel.id&&document.querySelector(`label[for="${sel.id}"]`))||sel.closest(".field")&&sel.closest(".field").querySelector("label");
+  $("pkTitle").textContent=(lab&&lab.textContent.trim())||sel.getAttribute("aria-label")||"Choisir";
+  $("pkQ").value=""; pkRender(); $("dlgPick").showModal();
+  if(sel.options.length>12)setTimeout(()=>$("pkQ").focus(),250);
+}
+function pkRender(){
+  const sel=PK, q=strip($("pkQ").value); let h="", grp=null;
+  for(const o of sel.options){
+    if(o.disabled&&!o.value)continue;
+    const g=o.parentElement.tagName==="OPTGROUP"?o.parentElement.label:null;
+    if(q&&!strip(o.textContent).includes(q))continue;
+    if(g!==grp){grp=g;if(g)h+=`<div class="pkg">${esc(g)}</div>`;}
+    h+=`<button type="button" data-pk="${o.index}" class="${o.index===sel.selectedIndex?"on":""}">${esc(o.textContent)}</button>`;
+  }
+  $("pkList").innerHTML=h||`<p class="muted small" style="padding:12px">Aucun résultat.</p>`;
+}
+$("pkQ").addEventListener("input",pkRender);
+document.addEventListener("click",e=>{
+  const b=e.target.closest("[data-pk]"); if(b&&PK){PK.selectedIndex=+b.dataset.pk;PK.dispatchEvent(new Event("input",{bubbles:true}));PK.dispatchEvent(new Event("change",{bubbles:true}));$("dlgPick").close();buzz();return;}
+  const w=e.target.closest(".pkw"); if(w&&MOB()){const s=w.querySelector("select");if(s&&!s.disabled){e.preventDefault();pkOpen(s);}}
+});
+function pkWrap(root){
+  (root||document).querySelectorAll("select").forEach(s=>{
+    if(s.closest(".pkw")||s.id==="pkQ"||s.multiple)return;
+    if(s.options.length<8&&!s.classList.contains("evsel"))return;
+    const w=document.createElement("span"); w.className="pkw"; s.parentNode.insertBefore(w,s); w.appendChild(s);
+  });
+}
+
+/* --- filtres repliés : un bouton « Filtres » et le filtre actif --- */
+function chipFold(){
+  document.querySelectorAll(".chips").forEach(c=>{
+    const items=[...c.children].filter(x=>!x.classList.contains("cft"));
+    if(items.length<5){c.classList.remove("cfold");return;}
+    c.classList.add("cfold");
+    let t=c.querySelector(":scope>.cft");
+    if(!t){t=document.createElement("button");t.type="button";t.className="chip cft";c.prepend(t);}
+    const n=items.length, txt=c.classList.contains("open")?"Fermer ▴":`Filtres (${n}) ▾`;
+    if(t.textContent!==txt)t.textContent=txt;
+    const ex=c.classList.contains("open")?"true":"false"; if(t.getAttribute("aria-expanded")!==ex)t.setAttribute("aria-expanded",ex);
+  });
+}
+document.addEventListener("click",e=>{
+  const t=e.target.closest(".cft"); if(t){const c=t.parentElement;c.classList.toggle("open");chipFold();return;}
+  const ch=e.target.closest(".chips.cfold.open>*:not(.cft)"); if(ch&&MOB())setTimeout(()=>{const c=ch.closest(".chips")||document.querySelector(".chips.cfold.open");document.querySelectorAll(".chips.cfold.open").forEach(x=>x.classList.remove("open"));chipFold();},0);
+});
+
+/* --- cartes résumées : 3 informations clés, le reste au toucher --- */
+function cardSummary(){
+  document.querySelectorAll("table[data-cards]").forEach(t=>{
+    const hr=t.tHead&&t.tHead.rows[t.tHead.rows.length-1]; if(!hr)return;
+    const H=[]; [...hr.cells].forEach(c=>{for(let i=0;i<(+c.colSpan||1);i++)H.push((c.textContent||"").trim());});
+    const years=H.map(h=>+((h.match(/\b(20\d\d)\b/)||[])[1]||0)), ymax=Math.max(0,...years);
+    const score=i=>{const h=strip(H[i]||"");let s=0;if(ymax&&years[i]===ymax)s+=50;if(/statut|etat/.test(h))s+=40;if(/resultat|montant|total|solde|prix|stock|recette|depense|quantite|qte/.test(h))s+=30;if(/date|le$/.test(h))s+=10;return s-i*.1;};
+    t.querySelectorAll("tbody tr[data-cl]:not(.full)").forEach(tr=>{
+      if(tr.dataset.sm)return; tr.dataset.sm="1";
+      const cells=[...tr.cells].filter(c=>!c.classList.contains("ct")&&c.dataset.l!==""&&!c.classList.contains("wide"));
+      if(cells.length<=4)return;
+      let col=0; const idx=new Map(); [...tr.cells].forEach(c=>{idx.set(c,col);col+=(+c.colSpan||1);});
+      const keep=new Set(cells.filter(c=>(c.textContent||"").trim()&&(c.textContent||"").trim()!=="·").sort((a,b)=>score(idx.get(b))-score(idx.get(a))).slice(0,3));
+      cells.forEach(c=>c.classList.toggle("mo",!keep.has(c)));
+      tr.classList.add("cmp");
+    });
+  });
+}
+document.addEventListener("click",e=>{
+  if(!MOB())return; const tr=e.target.closest("tr.cmp"); if(!tr||e.target.closest("a,button,input,select,label,textarea"))return;
+  tr.classList.toggle("open");
+});
+
+/* --- réglages : sections repliables --- */
+function reglAcc(){
+  let open={}; try{open=JSON.parse(sessionStorage.getItem("cahier-regl")||"{}");}catch(e){}
+  document.querySelectorAll("#v-reglages>.card, #v-reglages .card").forEach((c,i)=>{
+    if(c.classList.contains("acc"))return; const h=c.querySelector("h2"); if(!h)return;
+    c.classList.add("acc"); c.dataset.acc=h.textContent.trim(); if(open[c.dataset.acc])c.classList.add("open");
+  });
+}
+document.addEventListener("click",e=>{
+  if(!MOB())return; const f=e.target.closest("#v-reglages .card.acc>:first-child"); if(!f||e.target.closest("button,a,input,select,label"))return;
+  const c=f.parentElement; c.classList.toggle("open");
+  try{const o=JSON.parse(sessionStorage.getItem("cahier-regl")||"{}");o[c.dataset.acc]=c.classList.contains("open");sessionStorage.setItem("cahier-regl",JSON.stringify(o));}catch(err){}
+});
+
+/* --- « À faire » : glisser vers la gauche = plus tard (24 h) --- */
+const laterGet=()=>{try{const m=JSON.parse(localStorage.getItem("cahier-plustard")||"{}"),n=Date.now();for(const k in m)if(m[k]<n)delete m[k];return m;}catch(e){return {};}};
+function todoLater(){
+  const ul=$("hTodo"); if(!ul)return; const m=laterGet(); let hid=0;
+  ul.querySelectorAll("li").forEach(li=>{const k=strip((li.querySelector(".tx")||li).textContent).replace(/\d+/g,"#").slice(0,80);li.dataset.k=k;const h=!!m[k];li.hidden=h;if(h)hid++;});
+  let p=$("hLater"); if(hid&&!p){p=document.createElement("button");p.type="button";p.id="hLater";p.className="link small";ul.after(p);}
+  if(p){p.hidden=!hid;const tx=`${hid} tâche(s) remise(s) à plus tard · tout afficher`;if(p.textContent!==tx)p.textContent=tx;}
+}
+document.addEventListener("click",e=>{if(e.target.id==="hLater"){localStorage.removeItem("cahier-plustard");todoLater();}});
+(function(){
+  let li=null,x0=0,y0=0,dx=0,lock=0;
+  document.addEventListener("touchstart",e=>{if(!MOB())return;const l=e.target.closest("ul.todo li");if(!l||e.target.closest("a,button"))return;li=l;x0=e.touches[0].clientX;y0=e.touches[0].clientY;dx=0;lock=0;},{passive:true});
+  document.addEventListener("touchmove",e=>{if(!li)return;const mx=e.touches[0].clientX-x0,my=e.touches[0].clientY-y0;if(!lock){if(Math.abs(my)>10){li=null;return;}if(Math.abs(mx)>12)lock=1;else return;}dx=Math.min(0,mx);li.classList.add("swiping");li.style.transform=`translateX(${dx}px)`;},{passive:true});
+  document.addEventListener("touchend",()=>{if(!li)return;const l=li;li=null;l.classList.remove("swiping");l.style.transform="";if(dx<-90){const m=laterGet();m[l.dataset.k]=Date.now()+864e5;localStorage.setItem("cahier-plustard",JSON.stringify(m));buzz();todoLater();flash("Remis à demain.");}});
+})();
+
+/* --- tirer vers le bas pour actualiser, glisser depuis le bord gauche pour revenir --- */
+(function(){
+  let y0=0,x0=0,pull=0,edge=false,act=false;
+  const ptr=$("ptr");
+  document.addEventListener("touchstart",e=>{
+    act=false; if(!MOB()||document.querySelector("dialog[open]"))return;
+    const t=e.touches[0]; x0=t.clientX; y0=t.clientY; pull=0;
+    edge=x0<22; act=edge||(window.scrollY<=0&&!e.target.closest("tr.lr,ul.todo li,input,textarea,select"));
+  },{passive:true});
+  document.addEventListener("touchmove",e=>{
+    if(!act)return; const t=e.touches[0], dx=t.clientX-x0, dy=t.clientY-y0;
+    if(edge)return;
+    if(dy>0&&window.scrollY<=0&&Math.abs(dx)<40){pull=Math.min(140,dy);ptr.style.transform=`translate(-50%,${Math.min(70,pull*.6)-60}px) rotate(${pull*2}deg)`;}
+  },{passive:true});
+  document.addEventListener("touchend",e=>{
+    if(!act)return; act=false; const t=e.changedTouches[0], dx=t.clientX-x0, dy=t.clientY-y0;
+    if(edge){if(dx>90&&Math.abs(dy)<60&&location.hash&&location.hash!=="#accueil"){buzz();history.back();}return;}
+    ptr.style.transform="";
+    if(pull>90){ptr.classList.add("spin");ptr.style.transform="translate(-50%,10px)";buzz();doRefresh().finally(()=>{ptr.classList.remove("spin");ptr.style.transform="";});}
+  });
+})();
+async function doRefresh(){
+  try{
+    if(FICHE&&/#fiche\/resa\//.test(location.hash))await resaRefresh(FICHE);
+    else{render();flash("À jour.");}
+    checkVersion(false);
+  }catch(e){flash(e.message||String(e),true);}
+}
+
+/* --- application après chaque affichage --- */
+let V15=0;
+new MutationObserver(()=>{if(V15)return;V15=requestAnimationFrame(()=>{V15=0;if(MOB()){pkWrap();chipFold();cardSummary();reglAcc();todoLater();}});}).observe(document.body,{childList:true,subtree:true});
+
+/* ================= mode soirée ================= */
+function partOf(name){
+  const r=resaOf(name), out=[];
+  for(const [src,s] of [["ha",r.ha],["xl",r.xl]])if(s&&s.part)s.part.forEach((p,i)=>out.push(Object.assign({k:src+":"+(p.id||i),src},p)));
+  return out.sort((a,b)=>String(a.n).localeCompare(String(b.n),"fr"));
+}
+let SOIR_F="tous";
+function renderSoiree(name){
+  const r=resaOf(name), t=resaTot(r), P=partOf(name), arr=r.arr||{}, w=canWrite(), q=strip($("svQ").value);
+  const nArr=P.filter(p=>arr[p.k]).reduce((s,p)=>s+(+p.ad||0)+(+p.en||0),0);
+  $("svHead").innerHTML=`<div class="tile"><h3>Repas réservés</h3><div class="v">${qfmt(t.ad+t.en)}</div><div class="s">${qfmt(t.ad)} adultes · ${qfmt(t.en)} enfants</div></div><div class="tile"><h3>Déjà arrivés</h3><div class="v">${qfmt(nArr)}</div><div class="s">${P.length?`sur ${qfmt(P.reduce((s,p)=>s+(+p.ad||0)+(+p.en||0),0))} dans la liste`:"liste à actualiser"}</div></div>`;
+  $("svBig").innerHTML=`${w?`<button type="button" class="prim" data-sv="encaisser">Encaisser sur place<small>repas, entrée, buvette (espèces)</small></button>`:""}<a href="${ficheHash(name,"caisse")}">Caisse<small>fond, comptage du soir</small></a>${canStock()?`<button type="button" data-sv="sortie">Sortie de stock<small>boissons, consommables</small></button>`:""}<a href="${ficheHash(name,"buvette")}">Buvette<small>prix, ventes</small></a>`;
+  $("svFilt").innerHTML=[["tous","Tous"],["att","Pas encore arrivés"],["ok","Arrivés"]].map(([k,l])=>`<button type="button" class="chip ${SOIR_F===k?"on":""}" data-svf="${k}">${l}</button>`).join("");
+  const L=P.filter(p=>(SOIR_F==="tous"||(SOIR_F==="ok")===!!arr[p.k])&&(!q||strip(p.n).includes(q)));
+  $("svList").innerHTML=P.length?(L.map(p=>`<div class="cv ${arr[p.k]?"ok":""}"><span class="nm"><b>${esc(p.n||"Sans nom")}</b><small>${[p.ad?p.ad+" adulte(s)":"",p.en?p.en+" enfant(s)":""].filter(Boolean).join(" · ")} · ${p.src==="ha"?"HelloAsso (payé)":esc(p.p||"liste Excel")}</small></span>${w?`<button type="button" class="arr" data-arr="${esc(p.k)}">${arr[p.k]?"Arrivé ✓":"Arrivé"}</button>`:arr[p.k]?`<span class="pill good">arrivé</span>`:""}</div>`).join("")||`<p class="muted">Personne pour ce filtre.</p>`):`<p class="muted">La liste des convives se remplit à la prochaine actualisation des réservations (onglet Réservations → Actualiser).</p>`;
+}
+document.addEventListener("click",async e=>{
+  let t;
+  if((t=e.target.closest("[data-svf]"))){SOIR_F=t.dataset.svf;renderSoiree(FICHE);return;}
+  if((t=e.target.closest("[data-arr]"))&&FICHE){
+    const n=FICHE, r=resaOf(n), arr=Object.assign({},r.arr||{}), k=t.dataset.arr; if(arr[k])delete arr[k]; else arr[k]=new Date().toISOString().slice(11,16);
+    const m=S.evenements.find(x=>eventKey(x.nom).parent===n); if(!m)return; buzz();
+    await store.commit([{t:"update",col:"evenements",id:m.id,data:{resa:Object.assign({},r,{arr})}}],[]); renderSoiree(n); return;
+  }
+  if((t=e.target.closest("[data-sv]"))&&FICHE){
+    if(t.dataset.sv==="sortie")return quick("sortie");
+    openEcriture(null,{evenement:FICHE,date:today(),compte:"CC",type:"Espece",poste:""});
+    $("eRec").checked=true; $("eRec").dispatchEvent(new Event("change",{bubbles:true}));
+    const ty=[...$("eType").options].find(o=>/esp/i.test(o.value));if(ty)$("eType").value=ty.value;
+  }
+});
+$("svQ").addEventListener("input",()=>FICHE&&renderSoiree(FICHE));
+
+/* ================= v16 : lecture des tickets et factures ================= */
+async function haPost(body){
+  const c=HA(); if(!c.url||!c.key)throw new Error("Le script Google du comité n'est pas relié : Réglages → HelloAsso.");
+  const r=await fetch(c.url,{method:"POST",headers:{"Content-Type":"text/plain;charset=utf-8"},body:JSON.stringify(Object.assign({key:c.key},body)),redirect:"follow"});
+  let j; try{j=await r.json();}catch(e){throw new Error("Réponse illisible du script : redéployez-le en « Nouvelle version ».");}
+  if(j.error)throw new Error(/action inconnue|requête illisible/.test(j.error)?"Le script Google n'est pas à jour : redéployez-le en « Nouvelle version » (guide, partie HelloAsso).":j.error);
+  return j;
+}
+const b64=buf=>{const u=new Uint8Array(buf);let s="";for(let i=0;i<u.length;i+=0x8000)s+=String.fromCharCode.apply(null,u.subarray(i,i+0x8000));return btoa(s);};
+// dossier déjà relié (arborescence reprise) : son identifiant, sinon le chemin par noms
+function knownFolder(path){
+  const c=dcfg(), root=c.rootId, F=Object.assign({},c.folders||{},DRV.folders);
+  if(!root)return null;
+  return F[[root,...path].join("/")]||(path.length>1&&F[[root,"*",...path.slice(1)].join("/")])||null;
+}
+function folderReq(path){
+  const c=dcfg(), id=knownFolder(path);
+  return id?{dossier:id}:{racine:c.rootId||"",chemin:c.rootId?path:["Comité des fêtes – Documents",...path]};
+}
+// envoi d'un fichier par le script : aucune connexion Google pour le membre
+async function scriptUpload(file,path,name){
+  const j=await haPost(Object.assign({action:"upload",nom:name||file.name,mime:file.type||"application/octet-stream",data:b64(await file.arrayBuffer())},folderReq(path)));
+  return {id:j.id,name:j.nom,mimeType:j.mime,webViewLink:j.url};
+}
+{const _du=driveUpload;driveUpload=async function(file,path,name){const c=HA();if(c.url&&c.key){try{return await scriptUpload(file,path,name);}catch(e){if(!/pas à jour/.test(e.message||""))throw e;}}return _du(file,path,name);};}
+
+/* --- analyse du texte lu --- */
+function parseTicket(txt){
+  const T=String(txt||"").replace(/\r/g,""), L=T.split("\n").map(l=>l.trim()).filter(Boolean);
+  const AMT=/(\d{1,3}(?:[  .]\d{3})+|\d+)[,.](\d{2})(?!\d)/g;
+  const num=s=>parseFloat(s.replace(/[  .](?=\d{3}(?:\D|$))/g,"").replace(",","."));
+  const out={};
+  // montant : la ligne « total à payer » la plus explicite
+  const KW=[[/net\s*[aà]\s*payer|montant\s*[aà]\s*payer|total\s*[aà]\s*payer|reste\s*[aà]\s*payer|montant\s*d[uû]|pour\s*la\s*somme\s*de/i,4],[/total\s*t\.?t\.?c|montant\s*t\.?t\.?c|total\s*facture/i,3],[/\btotal\b/i,2],[/\b(cb|carte|esp[eè]ces|montant|[aà]\s*payer|r[eé]gl[eé])\b/i,1]];
+  let best=null;
+  L.forEach((l,i)=>{
+    let w=0; for(const [re,s] of KW)if(re.test(l)){w=s;break;}
+    if(!w||/sous.?total|\btva\b|\bh\.?t\.?\b|hors\s*taxe|remise|rendu|[eé]conomi|fid[eé]lit|avoir|cagnotte|limite|solde|plafond|capital|cr[eé]dit/i.test(l))return;
+    let m=[...l.matchAll(AMT)]; if(!m.length&&L[i+1])m=[...L[i+1].matchAll(AMT)];
+    for(const x of m){const v=num(x[0]);if(v>0&&v<100000&&(!best||w>best.w||(w===best.w&&v>best.v)))best={v,w};}
+  });
+  if(!best){const all=L.filter(l=>!/limite|solde|plafond|capital|cr[eé]dit|\/kg|\/l\b|tva|\bht\b/i.test(l)).flatMap(l=>[...l.matchAll(AMT)].map(x=>num(x[0]))).filter(v=>v>0&&v<20000);if(all.length)best={v:Math.max(...all),w:0};}
+  if(best)out.montant=round2(best.v), out.sur=best.w>=2;
+  // date : la première date plausible (au plus 2 ans en arrière)
+  const MO={janv:1,jan:1,fevr:2,fev:2,mars:3,avr:4,mai:5,juin:6,juil:7,aout:8,sept:9,sep:9,oct:10,nov:11,dec:12};
+  const now=Date.now(), ok=(y,m,d)=>{if(y<100)y+=2000;const t=Date.UTC(y,m-1,d);return m>=1&&m<=12&&d>=1&&d<=31&&t<=now+2*864e5&&t>=now-730*864e5?`${y}-${String(m).padStart(2,"0")}-${String(d).padStart(2,"0")}`:null;};
+  const DRE=/\b(\d{1,2})[\/.\-](\d{1,2})[\/.\-](\d{4}|\d{2})\b/g, d1=l=>{for(const x of l.matchAll(DRE)){const d=ok(+x[3],+x[2],+x[1]);if(d)return d;}return null;};
+  L.forEach((l,i)=>{if(out.date||!/\bdate\b|facture\s+du|\ble\s+\d/i.test(l)||/livraison|[eé]ch[eé]ance|naissance/i.test(l))return;out.date=d1(l.replace(/.*?\bdate\b/i,""))||(L[i+1]&&!/livraison|[eé]ch[eé]ance/i.test(L[i+1])?d1(L[i+1]):null);});
+  if(!out.date)for(const l of L){if(/livraison|[eé]ch[eé]ance/i.test(l))continue;const d=d1(l);if(d){out.date=d;break;}}
+  if(!out.date)out.date=d1(T)||undefined;
+  if(!out.date)for(const x of strip(L.filter(l=>!/offert|jusqu|\bau\b|valable|promo/i.test(l)).join("\n")).matchAll(/\b(\d{1,2})\s+(janv|jan|fevr|fev|mars|avr|mai|juin|juil|aout|sept|sep|oct|nov|dec)[a-z]*\.?\s+(\d{4})/g)){const d=ok(+x[3],MO[x[2]],+x[1]);if(d){out.date=d;break;}}
+  // numéro de facture
+  const f=T.match(/(?:facture|fact\.?|invoice)\s*(?:n[°oº]\.?|num[ée]ro)?\s*[:#]?\s*([A-Z0-9][A-Z0-9\-\/]{3,})/i); if(f&&/\d{3}/.test(f[1]))out.facture=f[1];
+  if(!out.facture)L.forEach((l,i)=>{if(out.facture||!/n[°oº]\s*(de\s*)?facture|facture\s*n[°oº]/i.test(l))return;const m=(l.replace(/.*facture\s*n[°oº]?|.*n[°oº]\s*(de\s*)?facture/i,"")+" "+(L[i+1]||"")).match(/\b([A-Z]{0,3}\d{4,}[A-Z0-9\-\/]*)\b/);if(m)out.facture=m[1];});
+  // moyen de paiement
+  const fac=/facture/i.test(T);
+  if(/\bCB\b|carte\s*bancaire|sans\s*contact|\bvisa\b|mastercard|paiement\s*carte/i.test(T)&&!fac)out.type="CB";
+  else if(/esp[eè]ces/i.test(T)&&!fac)out.type="Espece";
+  else if(/mode\s*de\s*r[eè]glement[\s\S]{0,600}?ch[eè]que/i.test(T))out.type="Cheques";
+  else if(fac&&/virement|iban|\brib\b|pr[eé]l[eè]vement/i.test(T))out.type=/pr[eé]l[eè]vement/i.test(T)?"Prélevement":"Virement";
+  else if(/\bCB\b|carte\s*bancaire/i.test(T))out.type="CB";
+  // fournisseur : un nom déjà connu du cahier, sinon la première ligne qui ressemble à un nom
+  const ST=strip(T), seen=new Map();
+  const GEN=/^(paiement|paiemt|prlv|prelevement|prélèvement|vir|virement|sepa|cb|carte|achat|facture|fact|remise|retrait|cheque|chèque|frais|cotisation|commission|avoir|ticket|du|de|le|la|x+\d*|\d[\d\/.:]*)$/i;
+  for(const e of S.ecr.slice(-800)){if(!(+e.depense>0))continue;let w=String(e.designation||"").split(/\s[-–:·]\s/)[0].trim().split(/\s+/);while(w.length&&GEN.test(w[0]))w.shift();const base=w.join(" ").split(/\s\d/)[0].trim().split(/\s+/).filter(Boolean);if(!base.length||GEN.test(base[0]))continue;
+    for(let k=Math.min(3,base.length);k>=1;k--){const n=base.slice(0,k).join(" ");if(n.length>=3&&!seen.has(strip(n)))seen.set(strip(n),{n,e});}}
+  // sigles : « ARIEGE BOISSONS DISTRIBUTION » = ABD
+  const acr=new Set(); L.slice(0,12).forEach(l=>{const w=l.split(/\s{2,}/)[0].split(/\s+/).filter(x=>/^[A-ZÀ-Ü][A-Za-zÀ-ü'-]{2,}$/.test(x)&&!/^(SAS|SARL|EURL|SA|ET|DE|DU|DES)$/i.test(x));if(w.length>=2&&w.length<=4)acr.add(strip(w.map(x=>x[0]).join("")));});
+  // le fournisseur figure en tête du document (ou en bas d'un ticket) : on ne cherche que là
+  const HEAD=strip([...L.slice(0,12),...L.slice(-4)].join("\n"));
+  let hit=null; for(const [k,v] of seen){const re=new RegExp("(^|[^a-z0-9])"+k.replace(/[.*+?^${}()|[\]\\]/g,"\\$&")+"([^a-z0-9]|$)");if((re.test(HEAD)||acr.has(k))&&(!hit||k.length>strip(hit.n).length))hit=v;}
+  if(!hit){const SL=L.map(l=>strip(l));for(const [k,v] of seen){if(k.length>=5&&SL.some(l=>l.startsWith(k+" ")||l===k)&&(!hit||k.length>strip(hit.n).length))hit=v;}}
+  if(hit){out.fournisseur=hit.n;out.modele=hit.e;}
+  else{const l=L.find(x=>/[a-zA-Z]{3}/.test(x)&&!/^page\s*\d|^france$|ticket|bienvenue|merci|caisse|t[eé]l|siret|siren|facture|date|www|http|@|tva|client|rue|avenue|route|\bzc\b|\bza\b|\bzi\b|\d{5}/i.test(x));if(l)out.fournisseur=l.replace(/\s{2,}/g," ").slice(0,40).replace(/\b([A-ZÀ-Ü])([A-ZÀ-Ü]+)\b/g,(m,a,b)=>a+b.toLowerCase());}
+  return out;
+}
+
+/* --- dans la fenêtre d'opération --- */
+function scanMark(id){const el=$(id);if(el){el.classList.add("ocrf");el.addEventListener("input",()=>el.classList.remove("ocrf"),{once:true});}}
+async function scanTicket(file){
+  const st=$("eScanS"); st.hidden=false; st.className="msg"; st.textContent="Lecture du document…";
+  try{
+    const f=/^image\//.test(file.type)?await shrinkImage(file):file;
+    const evt=$("eEvt").value&&$("eEvt").value!=="__new"?$("eEvt").value:"", dt=$("eDate").value||today();
+    const path=evt?[String(yearOf(evt)||dt.slice(0,4)),eventKey(evt).parent]:[dt.slice(0,4),"À classer"];
+    const j=await haPost(Object.assign({action:"ocr",garder:true,nom:`${dt} ${f.name}`.replace(/[\\/:*?"<>|]+/g," "),mime:f.type||"image/jpeg",data:b64(await f.arrayBuffer())},folderReq(path)));
+    const r=parseTicket(j.texte), done=[];
+    const isNew=!editing;
+    if(r.montant&&(isNew||!parseNum($("eAmt").value))){$("eAmt").value=dec(r.montant);scanMark("eAmt");done.push(fm(r.montant));}
+    if(isNew){$("eDep").checked=true;$("eDep").dispatchEvent(new Event("change",{bubbles:true}));}
+    if(r.date&&isNew){$("eDate").value=r.date;scanMark("eDate");done.push(fdate(r.date));}
+    if(r.fournisseur&&(isNew||!$("eDes").value.trim())){$("eDes").value=r.fournisseur+(r.facture?" - Facture "+r.facture:"");scanMark("eDes");done.push(r.fournisseur);}
+    if(r.type){const o=[...$("eType").options].find(x=>x.value===r.type);if(o){$("eType").value=r.type;eTouched.add("type");scanMark("eType");}}
+    if(r.modele){
+      const m=r.modele;
+      if(m.poste){const o=[...$("ePoste").options].find(x=>x.value===m.poste);if(o){$("ePoste").value=m.poste;eTouched.add("poste");scanMark("ePoste");}}
+      if(!r.type&&m.type){const o=[...$("eType").options].find(x=>x.value===m.type);if(o)$("eType").value=m.type;}
+    }
+    $("eDes").dispatchEvent(new Event("input",{bubbles:true}));
+    if(j.fichier){ePieces.push({n:j.fichier.nom,u:j.fichier.url,id:j.fichier.id,m:j.fichier.mime,t:"facture",d:today()});renderEPieces();}
+    st.className="msg ok"; st.textContent=done.length?`Lu : ${done.join(" · ")}${r.sur===false?" (montant à vérifier)":""}. Vérifiez avant d'enregistrer ; le document est joint.`:"Aucun montant reconnu : complétez à la main. Le document est joint.";
+    if(renderEvChips)renderEvChips();
+  }catch(e){st.className="msg err";st.textContent=e.message||String(e);}
+}
+$("eScan").onclick=()=>$("eScanF").click();
+$("eScanF").addEventListener("change",e=>{const f=e.target.files[0];e.target.value="";if(f)scanTicket(f);});
+{const _o=openEcriture;openEcriture=function(id,preset){_o(id,preset);$("eScanS").hidden=true;$("eScan").hidden=!!id;};}
+{const _q=quick;quick=function(a){if(a==="scan"){_q("depense");setTimeout(()=>{},0);$("eScanF").click();return;}return _q(a);};}
+
 </script>
 </body>
 </html>
