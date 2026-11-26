@@ -1158,7 +1158,7 @@ tr.dayh td span{float:right}
     <div id="coGroups"></div>
     <div class="card co-act" id="coStockCard">
       <div class="row between"><h2>Articles en stock</h2><span class="small muted" id="coStCount"></span></div>
-      <div class="row"><div class="chips" id="coStCats"></div><input type="search" id="coStQ" placeholder="Rechercher un article du stock" aria-label="Rechercher un article du stock"></div>
+      <div class="row"><div class="chips" id="coStAv"></div><span class="muted">|</span><div class="chips" id="coStCats"></div><input type="search" id="coStQ" placeholder="Rechercher un article du stock" aria-label="Rechercher un article du stock"></div>
       <div class="scroll" style="max-height:60vh;overflow-y:auto"><table id="coStTable"></table></div>
     </div>
     <datalist id="fourList"></datalist>
@@ -1697,7 +1697,7 @@ tr.dayh td span{float:right}
 <dialog id="dlgCoP" class="wide"><form id="fCoP">
   <h2 id="coPT">Ajouter un article</h2>
   <p style="margin:0" id="coPInfo"></p>
-  <div class="row"><div class="chips" id="coPCats"></div><input type="search" id="coPQ" placeholder="Rechercher dans le stock" aria-label="Rechercher dans le stock"></div>
+  <div class="row"><div class="chips" id="coPAv"></div><span class="muted">|</span><div class="chips" id="coPCats"></div><input type="search" id="coPQ" placeholder="Rechercher dans le stock" aria-label="Rechercher dans le stock"></div>
   <div class="scroll" style="max-height:42vh;overflow-y:auto"><table id="coPTable"></table></div>
   <div class="grid2">
     <div class="field"><label for="coPN" id="coPNL">Quantité prévue</label><input type="text" inputmode="decimal" id="coPN"></div>
@@ -3903,10 +3903,10 @@ function renderStock(){
     <div class="tile"><h3>Articles suivis</h3><div class="v">${act.length}</div><div class="s">${all.length-act.length} inactif(s)</div></div>
     <div class="tile ${low.length?"bad":""}"><h3>Sous le seuil</h3><div class="v">${low.length}</div><div class="s">à racheter</div></div>
     <div class="tile ${out.length?"bad":""}"><h3>Épuisés</h3><div class="v">${out.length}</div><div class="s">stock nul ou négatif</div></div>`;
-  const cnt=k=>k==="all"?act.length:k==="alerte"?low.length+out.length:k==="inactif"?all.length-act.length:act.filter(a=>a.categorie===k).length;
-  $("stCats").innerHTML=[["all","Tous"],["alerte","À racheter"],...CATS.map(c=>[c,c]),["inactif","Inactifs"]].filter(([k])=>k==="all"||cnt(k)>0).map(([k,l])=>`<button type="button" class="chip ${stCat===k?"on":""}" data-stc="${esc(k)}">${esc(l)} · ${cnt(k)}</button>`).join("");
+  const cnt=k=>k==="all"?act.length:k==="dispo"?act.filter(a=>qty(a)>0).length:k==="alerte"?low.length+out.length:k==="inactif"?all.length-act.length:act.filter(a=>a.categorie===k).length;
+  $("stCats").innerHTML=[["all","Tous"],["dispo","En stock"],["alerte","À racheter"],...CATS.map(c=>[c,c]),["inactif","Inactifs"]].filter(([k])=>k==="all"||cnt(k)>0).map(([k,l])=>`<button type="button" class="chip ${stCat===k?"on":""}" data-stc="${esc(k)}">${esc(l)} · ${cnt(k)}</button>`).join("");
   const q=strip($("stQ").value), ws=canStock();
-  const rows=(stCat==="inactif"?all.filter(a=>a.actif===false):act).filter(a=>(stCat==="all"||stCat==="inactif"||(stCat==="alerte"?(qty(a)<=0||(+a.seuil>0&&qty(a)<+a.seuil)):a.categorie===stCat))&&(!q||strip(a.nom+" "+(a.lieu||"")).includes(q)));
+  const rows=(stCat==="inactif"?all.filter(a=>a.actif===false):act).filter(a=>(stCat==="all"||stCat==="inactif"||(stCat==="dispo"?qty(a)>0:stCat==="alerte"?(qty(a)<=0||(+a.seuil>0&&qty(a)<+a.seuil)):a.categorie===stCat))&&(!q||strip(a.nom+" "+(a.lieu||"")).includes(q)));
   $("stCount").textContent=`${rows.length} article(s) affiché(s)`;
   $("stTable").innerHTML=`<thead><tr><th>Article</th><th>Catégorie</th><th class="r">Stock</th><th class="r">Seuil</th><th class="r">Prix d'achat</th><th class="r">Valeur</th><th>Dernier mouvement</th><th>État</th>${ws?"<th></th>":""}</tr></thead><tbody>${rows.length?rows.map(a=>{
     const s=st.get(a.id), [l,c]=artStatus(a,s.qty);
@@ -4258,26 +4258,32 @@ $("coGroups").addEventListener("click",e=>{
 });
 
 /* liste de courses : visu du stock, ajout, retrait et remplacement d'articles */
-let CO_LINES=new Map(), CO_REMOVED=new Set(), coStCat="all", COP={mode:"add",from:null,sel:null,cat:"all"};
+let CO_LINES=new Map(), CO_REMOVED=new Set(), coStCat="all", coStAv="dispo", COP={mode:"add",from:null,sel:null,cat:"all",av:"all"};
 function coCatChips(cat,attr){
   const act=S.articles.filter(a=>a.actif!==false);
   return [["all","Tous"],...CATS.map(c=>[c,c])].map(([k,l])=>[k,l,k==="all"?act.length:act.filter(a=>a.categorie===k).length]).filter(x=>x[2]>0).map(([k,l,n])=>`<button type="button" class="chip ${cat===k?"on":""}" ${attr}="${esc(k)}">${esc(l)} · ${n}</button>`).join("");
 }
-function coStockRows(cat,q,ix){
-  const st=stockState();
-  return S.articles.filter(a=>a.actif!==false&&(cat==="all"||a.categorie===cat)&&(!q||strip(a.nom+" "+(a.fournisseur||"")+" "+(a.lieu||"")+" "+(a.unite||"")).includes(q))).sort(artSort)
+const CO_AV=[["all","Tous"],["dispo","En stock"],["vide","Épuisés"]];
+function coAvChips(av,attr,cat){
+  const st=stockState(), q=a=>(st.get(a.id)||{qty:0}).qty, act=S.articles.filter(a=>a.actif!==false&&(cat==="all"||a.categorie===cat));
+  const n=k=>k==="all"?act.length:act.filter(a=>k==="dispo"?q(a)>0:q(a)<=0).length;
+  return CO_AV.map(([k,l])=>`<button type="button" class="chip ${av===k?"on":""}" ${attr}="${k}">${l} · ${n(k)}</button>`).join("");
+}
+function coStockRows(cat,q,ix,av){
+  const st=stockState(), qt=a=>(st.get(a.id)||{qty:0}).qty;
+  return S.articles.filter(a=>a.actif!==false&&(cat==="all"||a.categorie===cat)&&(!av||av==="all"||(av==="dispo"?qt(a)>0:qt(a)<=0))&&(!q||strip(a.nom+" "+(a.fournisseur||"")+" "+(a.lieu||"")+" "+(a.unite||"")).includes(q))).sort(artSort)
     .map(a=>{const k=a.fournisseur?strip(a.fournisseur):ix.lastF.get(a.id);return {a,s:(st.get(a.id)||{qty:0}).qty,four:k?(ix.label.get(k)||a.fournisseur):""};});
 }
 function renderCoStock(){
-  const ix=coSupplierIndex(), rows=coStockRows(coStCat,strip($("coStQ").value),ix);
-  $("coStCats").innerHTML=coCatChips(coStCat,"data-costc"); $("coStCount").textContent=`${rows.length} article(s)`;
+  const ix=coSupplierIndex(), rows=coStockRows(coStCat,strip($("coStQ").value),ix,coStAv);
+  $("coStAv").innerHTML=coAvChips(coStAv,"data-costav",coStCat); $("coStCats").innerHTML=coCatChips(coStCat,"data-costc"); $("coStCount").textContent=`${rows.length} article(s)`;
   $("coStTable").innerHTML=`<thead><tr><th>Article</th><th>Catégorie</th><th class="r">En stock</th><th class="r">Seuil</th><th>Fournisseur</th><th>Dans la liste</th><th></th></tr></thead><tbody>${rows.map(({a,s,four})=>{
     const l=CO_LINES.get(a.id), [sl,sc]=artStatus(a,s), out=CO_REMOVED.has(a.id);
     return `<tr><td>${esc(a.nom)} <span class="small muted">${esc(a.unite||"")}</span>${a.lieu?`<div class="small muted">${esc(a.lieu)}</div>`:""}</td><td class="small">${esc(a.categorie||"")}</td><td class="r num"><b>${qfmt(s)}</b> <span class="pill ${sc}">${sl}</span></td><td class="r num">${+a.seuil?qfmt(a.seuil):"·"}</td><td class="small">${esc(four||"·")}</td><td class="small">${l?(l.buy?`à acheter : <b>${qfmt(l.buy)}</b>`:"stock suffisant"):out?"retiré":"·"}</td><td>${l?"":out?`<button type="button" class="mini" data-counex="${esc(a.id)}">Rétablir</button>`:`<button type="button" class="mini" data-coadd="${esc(a.id)}">+ Ajouter</button>`}</td></tr>`;
-  }).join("")||`<tr><td colspan="7" class="muted">${S.articles.length?"Aucun article pour ce filtre.":"Aucun article en stock."}</td></tr>`}</tbody>`;
+  }).join("")||`<tr><td colspan="7" class="muted">${S.articles.length?(coStAv==="dispo"?"Aucun article en stock pour ce filtre.":"Aucun article pour ce filtre."):"Aucun article en stock."}</td></tr>`}</tbody>`;
 }
 function openCoPick(mode,id){
-  COP={mode,from:mode==="rep"?id:null,sel:mode==="add"?id||null:null,cat:"all"};
+  COP={mode,from:mode==="rep"?id:null,sel:mode==="add"?id||null:null,cat:"all",av:"all"};
   if(mode==="rep"){
     const a=S.articles.find(x=>x.id===id)||{nom:"?"}, l=CO_LINES.get(id);
     $("coPT").textContent=`Remplacer « ${a.nom} »`;
@@ -4296,8 +4302,8 @@ function coPickLabel(){
   $("coPNL").textContent=COP.mode==="rep"?`1 ${a&&a.unite||"unité du nouvel article"} = combien de ${f&&f.unite||"unités de l'ancien"} ?`:`Quantité prévue${a&&a.unite?` (${a.unite})`:""}`;
 }
 function renderCoPick(){
-  $("coPCats").innerHTML=coCatChips(COP.cat,"data-copc");
-  const rows=coStockRows(COP.cat,strip($("coPQ").value),coSupplierIndex()).filter(r=>r.a.id!==COP.from);
+  $("coPAv").innerHTML=coAvChips(COP.av,"data-copav",COP.cat); $("coPCats").innerHTML=coCatChips(COP.cat,"data-copc");
+  const rows=coStockRows(COP.cat,strip($("coPQ").value),coSupplierIndex(),COP.av).filter(r=>r.a.id!==COP.from||false);
   $("coPTable").innerHTML=`<thead><tr><th></th><th>Article</th><th>Catégorie</th><th class="r">En stock</th><th>Fournisseur</th><th>Dans la liste</th></tr></thead><tbody>${rows.map(({a,s,four})=>`<tr data-copick="${esc(a.id)}" class="${COP.sel===a.id?"on":""}" style="cursor:pointer${COP.sel===a.id?";background:var(--accent-soft)":""}"><td><input type="radio" name="coPA" ${COP.sel===a.id?"checked":""} aria-label="${esc(a.nom)}" style="width:auto"></td><td>${esc(a.nom)} <span class="small muted">${esc(a.unite||"")}</span></td><td class="small">${esc(a.categorie||"")}</td><td class="r num">${qfmt(s)}</td><td class="small">${esc(four||"")}</td><td class="small">${CO_LINES.has(a.id)?"oui":""}</td></tr>`).join("")||`<tr><td colspan="6" class="muted">Aucun article : créez-le d'abord dans Stock › Articles.</td></tr>`}</tbody>`;
 }
 $("coPQ").addEventListener("input",renderCoPick);
@@ -4305,6 +4311,7 @@ $("coStQ").addEventListener("input",renderCoStock);
 $("dlgCoP").addEventListener("click",e=>{
   let t;
   if((t=e.target.closest("[data-copc]"))){COP.cat=t.dataset.copc;renderCoPick();return;}
+  if((t=e.target.closest("[data-copav]"))){COP.av=t.dataset.copav;renderCoPick();return;}
   if((t=e.target.closest("[data-copick]"))){COP.sel=t.dataset.copick;coPickLabel();renderCoPick();$("coPN").focus();}
 });
 $("fCoP").addEventListener("submit",async e=>{
@@ -4331,6 +4338,7 @@ $("coAddBtn").onclick=()=>openCoPick("add");
 $("v-courses").addEventListener("click",async e=>{
   let t; const nm=id=>(S.articles.find(x=>x.id===id)||{nom:"?"}).nom;
   if((t=e.target.closest("[data-costc]"))){coStCat=t.dataset.costc;renderCoStock();return;}
+  if((t=e.target.closest("[data-costav]"))){coStAv=t.dataset.costav;renderCoStock();return;}
   if((t=e.target.closest("[data-coadd]"))){openCoPick("add",t.dataset.coadd);return;}
   if((t=e.target.closest("[data-corep]"))){openCoPick("rep",t.dataset.corep);return;}
   if((t=e.target.closest("[data-codel]"))){const id=t.dataset.codel;coSave({excl:{[id]:true},add:{[id]:null}},`Courses ${coEv} : « ${nm(id)} » retiré de la liste`);return;}
@@ -5603,8 +5611,9 @@ $("nfTest").onclick=async()=>{
 $("jWho").addEventListener("change",renderJournal); $("jAct").addEventListener("change",renderJournal); $("jQ").addEventListener("input",renderJournal);
 
 /* ---------- version de l'application ---------- */
-const APP_VERSION="17.1", APP_DATE="2026-11-26";
+const APP_VERSION="17.2", APP_DATE="2026-11-26";
 const CHANGELOG=[
+  ["17.2","2026-11-26",["Filtre « En stock » / « Épuisés » : onglet Articles du stock, tableau des articles en stock et choix d'un article dans la liste de courses (le tableau des articles en stock de la liste de courses n'affiche par défaut que les articles disponibles)."]],
   ["17.1","2026-11-26",["Liste de courses : ajouter un article du stock, retirer un article (rétablissable), remplacer un article par un autre du stock avec conversion de format (ex. canettes → packs de 24), pour un événement ou pour tous.","Liste de courses : tableau des articles en stock avec recherche, état, fournisseur et ajout direct à la liste."]],
   ["17.0","2026-11-26",["Liste de courses par fournisseur (onglet Courses de l'événement et du stock) : reprend la consommation de la dernière édition, d'une moyenne ou d'un autre événement, retire le stock actuel et regroupe les achats par fournisseur (Super U, ABD…) avec le coût estimé aux derniers prix payés.","Ajustement de la fréquentation en %, quantités modifiables, articles sous leur seuil ajoutés, copie, partage et impression par fournisseur.","« Enregistrer l'achat » ouvre la réception de stock préremplie pour ce fournisseur : la liste se met à jour après les courses.","Fiche article : fournisseur habituel et multiple d'achat (pack de 24, carton de 6…)."]],
   ["16.0","2026-11-24",["Scanner un ticket ou une facture (photo ou PDF) : montant, date, fournisseur, n° de facture, moyen de paiement et catégorie préremplis ; le document est joint à l'opération.","Les pièces jointes, logos et reçus fiscaux sont envoyés dans le Drive par le script du comité : plus besoin de se connecter à Google."]],
