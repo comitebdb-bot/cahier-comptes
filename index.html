@@ -294,7 +294,7 @@ dialog.drawer[open]{animation:drw .18s ease-out}
   dialog.drawer{width:100vw;border-width:0}
   #subnav{margin-top:0}
 }
-@media print{.side,.topbar,.botnav,#subnav,#evHead{display:none !important}.shell{display:block}}
+@media print{.side,.topbar,.botnav,#subnav,#evHead{display:none !important}.shell{display:block}#v-courses .co-act,#v-courses .evpick,#v-courses .grid5{display:none !important}#v-courses .co-g{break-inside:avoid}#v-courses input{border:0;background:none;padding:0}}
 #cText{white-space:pre-line}
 
 /* ================= v7 : téléphone, carte de trésorerie, messages ================= */
@@ -1137,10 +1137,25 @@ tr.dayh td span{float:right}
       <p class="small muted" style="margin:0">Consommé = sorti − revenu + pertes. Coût au prix d'achat de l'article. La recette attendue (consommé × prix de vente) se compare à la caisse buvette du cahier : un écart important signale des oublis, des offerts ou des erreurs de caisse.</p>
     </div>
     <div class="card">
-      <div class="row between"><h2>Préparer l'événement</h2><button type="button" id="seCopy">Copier la liste d'achats</button></div>
+      <div class="row between"><h2>Préparer l'événement</h2><button type="button" id="seCourses" class="primary">Liste de courses par fournisseur</button></div>
       <p class="small muted" style="margin:0" id="sePrepTxt"></p>
-      <div class="scroll"><table id="sePrep"></table></div>
     </div>
+  </section>
+
+  <section class="view" id="v-courses">
+    <div class="row"><label for="coSel" class="muted evpick">Événement à préparer</label><select id="coSel" class="evpick"></select></div>
+    <div class="card">
+      <div class="row between"><h2>Liste de courses par fournisseur</h2><div class="row co-act"><button type="button" id="coReset" hidden>Effacer les quantités modifiées</button><button type="button" id="coCopy">Copier toute la liste</button><button type="button" id="coPrint">Imprimer</button></div></div>
+      <div class="grid5">
+        <div class="field"><label for="coRef">Se baser sur</label><select id="coRef"></select></div>
+        <div class="field"><label for="coAdj">Ajustement de la fréquentation (%)</label><input type="text" inputmode="decimal" id="coAdj" placeholder="ex. 10 ou -15"></div>
+        <div class="field co-act"><label class="small" style="display:flex;gap:6px;align-items:center"><input type="checkbox" id="coSeuil" checked style="width:auto"> Ajouter les articles sous leur seuil</label><label class="small" style="display:flex;gap:6px;align-items:center"><input type="checkbox" id="coAll" style="width:auto"> Afficher aussi les articles déjà en stock</label></div>
+      </div>
+      <p class="small muted" style="margin:0" id="coTxt"></p>
+    </div>
+    <div class="tiles" id="coTiles"></div>
+    <div id="coGroups"></div>
+    <datalist id="fourList"></datalist>
   </section>
 
   <section class="view" id="v-mouvements">
@@ -1691,6 +1706,10 @@ tr.dayh td span{float:right}
   <div class="grid2">
     <div class="field"><label for="arTarif">Vendu à la buvette comme</label><select id="arTarif"></select></div>
     <div class="field"><label for="arRend">Unités vendues par article</label><input type="text" inputmode="decimal" id="arRend" placeholder="ex. fût 30 L = 120 verres"></div>
+  </div>
+  <div class="grid2">
+    <div class="field"><label for="arFour">Fournisseur habituel</label><input type="text" id="arFour" list="fourList" placeholder="vide = celui du dernier achat"></div>
+    <div class="field"><label for="arCol">Acheté par multiple de</label><input type="text" inputmode="decimal" id="arCol" placeholder="ex. 24 pour un pack de 24"></div>
   </div>
   <div class="field" id="arInitF"><label for="arInit">Stock actuel (enregistré comme inventaire du jour)</label><input type="text" inputmode="decimal" id="arInit"></div>
   <div class="field"><label for="arNote">Note</label><input type="text" id="arNote"></div>
@@ -2731,6 +2750,7 @@ const ROUTES={
   stock:{sec:"stock",view:"stock",title:"Stock",sub:"stock"},
   mouvements:{sec:"stock",view:"mouvements",title:"Mouvements de stock",sub:"stock"},
   buvette:{sec:"stock",view:"buvette",title:"Analyse buvette",sub:"stock"},
+  courses:{sec:"stock",view:"courses",title:"Liste de courses",sub:"stock"},
   encarts:{sec:"encarts",view:"encarts",title:"Encarts publicitaires"},
   documents:{sec:"documents",view:"documents",title:"Documents"},
   synthese:{sec:"rapports",view:"synthese",title:"Bilan de l'année",sub:"rap"},
@@ -2743,12 +2763,12 @@ const ROUTES={
 };
 const SUBS={
   ops:[["operations","Opérations"],["rapprochement","Relevé de banque"]],
-  stock:[["stock","Articles"],["mouvements","Mouvements"],["buvette","Analyse buvette"]],
+  stock:[["stock","Articles"],["mouvements","Mouvements"],["courses","Courses"],["buvette","Analyse buvette"]],
   rap:[["synthese","Bilan de l'année"],["editions","Comparer les éditions"],["tresorerie","Trésorerie prévisionnelle"],["presentation","Présentation"],["controles","Vérifications"],["journal","Historique"]]
 };
-const FICHE_TABS=[["apercu","Vue d'ensemble"],["soiree","Mode soirée"],["budget","Budget"],["resa","Réservations"],["caisse","Caisse"],["buvette","Buvette"],["stock","Stock"],["comparer","Comparer"],["docs","Documents"],["ops","Opérations"]];
+const FICHE_TABS=[["apercu","Vue d'ensemble"],["soiree","Mode soirée"],["budget","Budget"],["resa","Réservations"],["caisse","Caisse"],["buvette","Buvette"],["stock","Stock"],["courses","Courses"],["comparer","Comparer"],["docs","Documents"],["ops","Opérations"]];
 const ALIAS={ecritures:"operations",budget:"evenements",previsionnel:"evenements",acces:"reglages",stockev:"stock",evenement:"evenements"};
-const VIEWS={soiree:()=>renderSoiree(FICHE),resa:()=>renderResa(FICHE),documents:()=>renderDocuments(),evdocs:()=>renderEvDocs(FICHE),accueil:renderAccueil,synthese:renderSynthese,ecritures:renderLines,evenements:renderEvenements,previsionnel:renderPrev,evenement:renderEvent,editions:renderEditions,encarts:renderEncarts,rapprochement:renderRap,presentation:renderPres,controles:renderControles,journal:renderJournal,reglages:renderReglages,stock:renderStock,stockev:renderStockEv,mouvements:renderMvts,buvette:renderBuvette};
+const VIEWS={soiree:()=>renderSoiree(FICHE),resa:()=>renderResa(FICHE),documents:()=>renderDocuments(),evdocs:()=>renderEvDocs(FICHE),accueil:renderAccueil,synthese:renderSynthese,ecritures:renderLines,evenements:renderEvenements,previsionnel:renderPrev,evenement:renderEvent,editions:renderEditions,encarts:renderEncarts,rapprochement:renderRap,presentation:renderPres,controles:renderControles,journal:renderJournal,reglages:renderReglages,stock:renderStock,stockev:renderStockEv,mouvements:renderMvts,buvette:renderBuvette,courses:renderCourses};
 let FICHE=null;
 const ficheHash=(name,tab)=>"#fiche/"+(tab||"apercu")+"/"+slug(name);
 let FICHE_NEW=null;
@@ -2780,7 +2800,7 @@ function show(){
   renderRecBanner("recBanner"); renderRecBanner("recBanner2");
 }
 function renderFiche(name,tab){
-  FICHE=name; curEv=pvEv=bvEv=seEv=name; curFam=famOf(name);
+  FICHE=name; curEv=pvEv=bvEv=seEv=coEv=name; curFam=famOf(name);
   const b=document.body; b.classList.add("fiche"); b.dataset.tab=tab; b.dataset.route="fiche";
   document.querySelectorAll("#sideNav a[data-sec],#sideNav2 a[data-sec],.botnav a[data-sec]").forEach(a=>a.classList.toggle("on",a.dataset.sec==="evenements"));
   $("pgTitle").textContent="Événements";
@@ -2805,6 +2825,7 @@ function renderFiche(name,tab){
   else if(tab==="resa"){showView("resa"); renderResa(name); const r=resaOf(name), old=[r.ha&&r.ha.mode==="api"&&r.ha.at,r.xl&&r.xl.at].filter(Boolean).sort()[0]; if(old&&Date.now()-Date.parse(old)>3600000&&(canWrite()))resaRefresh(name,true);}
   else if(tab==="buvette"){showView("buvette"); renderBuvette();}
   else if(tab==="stock"){showView("stockev"); renderStockEv();}
+  else if(tab==="courses"){showView("courses"); renderCourses();}
   else if(tab==="comparer"){showView("editions"); renderEditions();}
   else if(tab==="docs"){showView("evdocs"); renderEvDocs(name);}
 }
@@ -3509,7 +3530,7 @@ function restoreOps(x){
   if(x.art){
     S.articles.forEach(a=>ops.push({t:"delete",col:"articles",id:a.id})); S.mouvements.forEach(m=>ops.push({t:"delete",col:"mouvements",id:m.id}));
     const ids=new Map();
-    for(const r of x.art){const nom=String(r[0]||"").trim();if(!nom)continue;const id=store.newId("articles");ids.set(strip(nom),id);ops.push({t:"set",col:"articles",id,data:{nom,categorie:CATS.includes(String(r[1]))?String(r[1]):"Autre",unite:String(r[2]||""),seuil:round2(parseNum(r[3])),prixAchat:round2(parseNum(r[4])),prixVente:round2(parseNum(r[5])),lieu:String(r[6]||""),note:String(r[7]||""),actif:!/^non$/i.test(String(r[8]||"")),tarif:(()=>{const n=strip(r[10]);if(!n)return "";const src=x.tg?x.tg.map(q=>({id:String(q[0]),nom:String(q[1])})):tarifs();const f=src.find(q=>strip(q.nom)===n);return f?f.id:"";})(),rendement:parseNum(r[11])}});}
+    for(const r of x.art){const nom=String(r[0]||"").trim();if(!nom)continue;const id=store.newId("articles");ids.set(strip(nom),id);ops.push({t:"set",col:"articles",id,data:{nom,categorie:CATS.includes(String(r[1]))?String(r[1]):"Autre",unite:String(r[2]||""),seuil:round2(parseNum(r[3])),prixAchat:round2(parseNum(r[4])),prixVente:round2(parseNum(r[5])),lieu:String(r[6]||""),note:String(r[7]||""),actif:!/^non$/i.test(String(r[8]||"")),tarif:(()=>{const n=strip(r[10]);if(!n)return "";const src=x.tg?x.tg.map(q=>({id:String(q[0]),nom:String(q[1])})):tarifs();const f=src.find(q=>strip(q.nom)===n);return f?f.id:"";})(),rendement:parseNum(r[11]),fournisseur:String(r[12]||"").trim(),colisage:parseNum(r[13])}});}
     if(x.mvt)x.mvt.forEach((r,i)=>{const id=ids.get(strip(r[2]));if(!id)return;const ty=Object.keys(MVT).find(k=>strip(MVT[k][0])===strip(r[1]))||"entree";ops.push({t:"set",col:"mouvements",id:store.newId("mouvements"),data:{date:parseDate(r[0]),type:ty,article:id,articleNom:String(r[2]),qte:round2(parseNum(r[3])),pu:Math.round(parseNum(r[4])*10000)/10000,evenement:normEv(r[5]),note:String(r[6]||""),ecart:null,ordre:i,par:String(r[7]||""),fournisseur:String(r[8]||""),facture:String(r[9]||"")}});});
   }
   return ops;
@@ -3579,8 +3600,8 @@ function exportXlsx(){
   const pvR=[["Événement","Sens","Poste","Libellé","Quantité","Prix unitaire","Montant","Statut","Échéance","Note"]];
   for(const d of S.previsions)for(const l of d.lignes||[])pvR.push([d.evenement,l.sens==="rec"?"Recette":"Dépense",l.poste,l.libelle||"",l.qte==null?"":+l.qte,l.pu==null?"":+l.pu,+l.montant||0,l.statut==="engage"?"Engagé":"Prévu",l.echeance||"",l.note||""]);
   add("Prévisionnel",pvR);
-  const stS=stockState(), arR=[["Article","Catégorie","Unité","Seuil","Prix d'achat","Prix de vente","Lieu","Note","Actif","Stock actuel","Vendu comme","Unités vendues par article"]];
-  for(const a of S.articles.slice().sort(artSort))arR.push([a.nom,a.categorie||"",a.unite||"",+a.seuil||0,+a.prixAchat||0,+a.prixVente||0,a.lieu||"",a.note||"",a.actif===false?"non":"oui",(stS.get(a.id)||{qty:0}).qty,(tarifOf(a.tarif)||{nom:""}).nom,+a.rendement||0]);
+  const stS=stockState(), arR=[["Article","Catégorie","Unité","Seuil","Prix d'achat","Prix de vente","Lieu","Note","Actif","Stock actuel","Vendu comme","Unités vendues par article","Fournisseur habituel","Acheté par multiple de"]];
+  for(const a of S.articles.slice().sort(artSort))arR.push([a.nom,a.categorie||"",a.unite||"",+a.seuil||0,+a.prixAchat||0,+a.prixVente||0,a.lieu||"",a.note||"",a.actif===false?"non":"oui",(stS.get(a.id)||{qty:0}).qty,(tarifOf(a.tarif)||{nom:""}).nom,+a.rendement||0,a.fournisseur||"",+a.colisage||0]);
   add("Articles",arR);
   const mvR=[["Date","Opération","Article","Quantité","Prix unitaire","Événement","Note","Saisi par","Fournisseur","Facture"]];
   for(const m of S.mouvements.slice().sort(byOrder))mvR.push([m.date||"",(MVT[m.type]||["?"])[0],(S.articles.find(a=>a.id===m.article)||{nom:m.articleNom}).nom,+m.qte||0,+m.pu||0,m.evenement||"",m.note||"",m.par||"",m.fournisseur||"",m.facture||""]);
@@ -3908,20 +3929,11 @@ function renderStockEv(){
     <div class="tile ${th&&buv?(buv<th-0.005?"bad":"good"):""}"><h3>Recette attendue d'après le stock</h3><div class="v">${th?fm(th):"·"}</div><div class="s">${th?(buv?`caisse ${sg(buv-th)} par rapport au stock vendu`:"consommé × prix de vente"):"renseignez les prix de vente"}</div></div>`;
   const ws=canStock();
   $("seTable").innerHTML=`<thead><tr><th>Article</th><th class="r">Sorti</th><th class="r">Revenu</th><th class="r">Perte</th><th class="r">Consommé</th><th class="r">Coût</th><th class="r">Recette attendue</th></tr></thead><tbody>${rows.length?rows.map(r=>`<tr><td>${esc(r.a.nom)} <span class="small muted">${esc(r.a.unite||"")}</span></td><td class="r num">${qfmt(r.c.out)}</td><td class="r num">${r.c.ret?qfmt(r.c.ret):"·"}</td><td class="r num">${r.c.loss?qfmt(r.c.loss):"·"}</td><td class="r num"><b>${qfmt(r.c.conso)}</b></td><td class="r num">${fm(cost(r))}</td><td class="r num">${theo(r)?fm(theo(r)):"·"}</td></tr>`).join("")+`<tr class="total"><td>Total</td><td></td><td></td><td></td><td></td><td class="r num">${fm(cT)}</td><td class="r num">${th?fm(th):""}</td></tr>`:`<tr><td colspan="7" class="muted">Aucun mouvement de stock pour cet événement.${ws?" Utilisez « Sortie vers l'événement » avant, puis « Retour » après.":""}</td></tr>`}</tbody>`;
-  const ref=prevEditionWithStock(seEv), refPer=ref?consoOf(ref):null;
-  let prep;
-  if(refPer&&refPer.size){
-    $("sePrepTxt").textContent=`Quantités consommées à ${ref}, comparées au stock actuel. À acheter = consommé à ${ref} − stock actuel.`;
-    prep=[...refPer.entries()].map(([id,c])=>{const a=A.get(id);if(!a)return null;const s=st.get(id).qty;return {a,s,ref:c.conso,buy:Math.max(0,Math.ceil(c.conso-s))};}).filter(Boolean);
-  } else {
-    $("sePrepTxt").textContent="Aucune édition précédente avec des mouvements de stock : la liste reprend les articles sous leur seuil (à acheter = seuil − stock actuel).";
-    prep=S.articles.filter(a=>a.actif!==false&&+a.seuil>0&&st.get(a.id).qty<+a.seuil).map(a=>{const s=st.get(a.id).qty;return {a,s,ref:null,buy:Math.max(0,Math.ceil(+a.seuil-s))};});
-  }
-  prep.sort((x,y)=>artSort(x.a,y.a)); SE_PREP=prep;
-  $("sePrep").innerHTML=`<thead><tr><th>Article</th><th class="r">Stock actuel</th><th class="r">${ref?`Consommé à ${esc(ref)}`:"Seuil"}</th><th class="r">À acheter</th><th class="r">Coût estimé</th></tr></thead><tbody>${prep.length?prep.map(p=>`<tr><td>${esc(p.a.nom)} <span class="small muted">${esc(p.a.unite||"")}</span></td><td class="r num">${qfmt(p.s)}</td><td class="r num">${qfmt(p.ref!=null?p.ref:p.a.seuil)}</td><td class="r num"><b>${p.buy?qfmt(p.buy):"·"}</b></td><td class="r num">${p.buy&&+p.a.prixAchat?fm(p.buy*(+p.a.prixAchat)):"·"}</td></tr>`).join("")+`<tr class="total"><td colspan="4">Total estimé</td><td class="r num">${fm(sumOf(prep,p=>p.buy*(+p.a.prixAchat||0)))}</td></tr>`:`<tr><td colspan="5" class="muted">Rien à acheter d'après les données disponibles.</td></tr>`}</tbody>`;
+  const ref=prevEditionWithStock(seEv);
+  $("sePrepTxt").textContent=(ref?`La liste de courses reprend la consommation de ${ref}, compare au stock actuel et classe les achats par fournisseur (Super U, ABD…).`:"La liste de courses compare la consommation d'un événement passé au stock actuel et classe les achats par fournisseur.");
   $("seRef").textContent=ref?`Référence : ${ref}`:"";
 }
-let SE_PREP=[];
+
 
 /* ---------- mouvements (fenêtre multi-articles) ---------- */
 function sModeUI(){
@@ -3943,17 +3955,17 @@ function sSum(){
 }
 function renderMvtTable(){
   const m=$("sMode").value, st=stockState(), q=strip($("sQ").value);
-  const cnt=c=>S.articles.filter(a=>a.actif!==false&&(c==="all"||a.categorie===c)).length;
-  $("sCats").innerHTML=[["all","Tous"],...CATS.map(c=>[c,c])].filter(([k])=>cnt(k)>0).map(([k,l])=>`<button type="button" class="chip ${SM.cat===k?"on":""}" data-scat="${esc(k)}">${esc(l)}</button>`).join("");
-  const arts=S.articles.filter(a=>a.actif!==false&&(SM.cat==="all"||a.categorie===SM.cat)&&(!q||strip(a.nom).includes(q))).sort(artSort);
+  const cnt=c=>S.articles.filter(a=>a.actif!==false&&(c==="all"||(c==="only"?SM.only&&SM.only.has(a.id):a.categorie===c))).length;
+  $("sCats").innerHTML=[...(SM.only?[["only","Liste de courses"]]:[]),["all","Tous"],...CATS.map(c=>[c,c])].filter(([k])=>cnt(k)>0).map(([k,l])=>`<button type="button" class="chip ${SM.cat===k?"on":""}" data-scat="${esc(k)}">${esc(l)}</button>`).join("");
+  const arts=S.articles.filter(a=>a.actif!==false&&(SM.cat==="all"||(SM.cat==="only"?SM.only&&SM.only.has(a.id):a.categorie===SM.cat))&&(!q||strip(a.nom).includes(q))).sort(artSort);
   const ent=m==="entree"||m==="retfour";
   $("sTable").innerHTML=`<thead><tr><th>Article</th><th class="r">Stock actuel</th><th>${m==="inventaire"?"Quantité comptée":"Quantité"}</th>${ent?"<th>Prix d'achat unitaire (€)</th><th class=\"r\">Montant</th>":""}<th class="r">${m==="inventaire"?"Nouveau stock (écart)":"Stock après"}</th></tr></thead><tbody>${arts.length?arts.map(a=>`<tr><td>${esc(a.nom)} <span class="small muted">${esc(a.unite||"")}</span></td><td class="r num">${qfmt(st.get(a.id).qty)}</td><td><input type="text" inputmode="decimal" data-sq="${esc(a.id)}" value="${esc(SM.qty[a.id]==null?"":SM.qty[a.id])}" aria-label="Quantité ${esc(a.nom)}" style="width:110px"></td>${ent?`<td><input type="text" inputmode="decimal" data-spu="${esc(a.id)}" value="${esc(SM.pu[a.id]!=null?SM.pu[a.id]:dec(a.prixAchat))}" aria-label="Prix d'achat ${esc(a.nom)}" style="width:110px"></td><td class="r num" data-smont="${esc(a.id)}">·</td>`:""}<td class="r num" data-safter="${esc(a.id)}">·</td></tr>`).join(""):`<tr><td colspan="6" class="muted">${S.articles.length?"Aucun article pour ce filtre.":"Créez d'abord vos articles dans l'onglet État du stock."}</td></tr>`}</tbody>`;
   arts.forEach(a=>sRowUpdate(a.id)); sSum();
 }
 function openMvt(mode,opt){
-  opt=opt||{}; SM={qty:{},pu:{},cat:"all"};
-  $("sMode").value=mode; $("sDate").value=today(); setEv($("sEvt"),opt.evt||"",today()); $("sNote").value=""; $("sQ").value=opt.q||"";
-  $("sType").innerHTML=typeOptions("Virement"); $("sAcc").value="CC"; $("sDes").value=""; $("sEcr").checked=true; $("sErr").hidden=true;
+  opt=opt||{}; SM={qty:Object.assign({},opt.qty||{}),pu:Object.assign({},opt.pu||{}),cat:opt.only?"only":"all",only:opt.only||null};
+  $("sMode").value=mode; $("sDate").value=today(); setEv($("sEvt"),opt.evt||"",today()); $("sNote").value=opt.note||""; $("sQ").value=opt.q||"";
+  $("sType").innerHTML=typeOptions("Virement"); $("sAcc").value="CC"; $("sDes").value=opt.des||""; $("sEcr").checked=true; $("sErr").hidden=true;
   sModeUI(); renderMvtTable(); $("dlgS").showModal();
 }
 $("sMode").addEventListener("change",()=>{sModeUI();renderMvtTable();});
@@ -3996,6 +4008,7 @@ function openArt(id){
   $("arNom").value=a.nom||""; $("arCat").innerHTML=CATS.map(c=>`<option ${c===a.categorie?"selected":""}>${esc(c)}</option>`).join("");
   $("arUnite").value=a.unite||""; $("arSeuil").value=a.seuil?String(a.seuil).replace(".",","):""; $("arPA").value=dec(a.prixAchat); $("arPV").value=dec(a.prixVente);
   $("arLieu").value=a.lieu||""; $("arNote").value=a.note||""; $("arTarif").innerHTML=tarifOptions(a.tarif||""); $("arRend").value=a.rendement?String(a.rendement).replace(".",","):""; $("arAct").checked=a.actif!==false; $("arInit").value="";
+  $("arFour").value=a.fournisseur||""; $("arFour").placeholder=(arEditing&&coFourOf(arEditing))?`dernier achat : ${coFourOf(arEditing)}`:"vide = celui du dernier achat"; $("arCol").value=+a.colisage>1?String(a.colisage).replace(".",","):""; $("fourList").innerHTML=coSuppliers().map(f=>`<option value="${esc(f)}"></option>`).join("");
   renderArtHist(arEditing);
   $("arInitF").hidden=!!arEditing; $("arActL").hidden=!arEditing; $("arDel").hidden=!arEditing; $("arErr").hidden=true;
   $("dlgArt").showModal(); $("arNom").focus();
@@ -4018,7 +4031,7 @@ $("fArt").addEventListener("submit",async ev=>{
   if(!nom){err.textContent="Saisissez le nom de l'article.";err.hidden=false;return;}
   if(S.articles.some(a=>strip(a.nom)===strip(nom)&&(!arEditing||a.id!==arEditing.id))){err.textContent="Un article porte déjà ce nom.";err.hidden=false;return;}
   const id=arEditing?arEditing.id:store.newId("articles");
-  const data={nom,categorie:$("arCat").value,unite:$("arUnite").value.trim(),seuil:round2(parseNum($("arSeuil").value)),prixAchat:round2(parseNum($("arPA").value)),prixVente:round2(parseNum($("arPV").value)),lieu:$("arLieu").value.trim(),note:$("arNote").value.trim(),actif:arEditing?$("arAct").checked:true,tarif:$("arTarif").value,rendement:parseNum($("arRend").value)};
+  const data={nom,categorie:$("arCat").value,unite:$("arUnite").value.trim(),seuil:round2(parseNum($("arSeuil").value)),prixAchat:round2(parseNum($("arPA").value)),prixVente:round2(parseNum($("arPV").value)),lieu:$("arLieu").value.trim(),note:$("arNote").value.trim(),actif:arEditing?$("arAct").checked:true,tarif:$("arTarif").value,rendement:parseNum($("arRend").value),fournisseur:$("arFour").value.trim(),colisage:Math.max(0,round2(parseNum($("arCol").value)))};
   const ops=[{t:"set",col:"articles",id,data}], init=$("arInit").value.trim();
   if(!arEditing&&init!=="")ops.push({t:"set",col:"mouvements",id:store.newId("mouvements"),data:{date:today(),type:"inventaire",article:id,articleNom:nom,qte:round2(parseNum(init)),pu:data.prixAchat,evenement:"",note:"Stock initial",ecart:round2(parseNum(init)),ordre:Date.now(),par:S.user.nom}});
   if(await run(store.commit(ops,{action:"Stock",texte:`Article « ${nom} » ${arEditing?"modifié":"créé"}${!arEditing&&init!==""?`, stock initial ${qfmt(parseNum(init))}`:""}`}),"Article enregistré."))$("dlgArt").close();
@@ -4056,7 +4069,7 @@ $("stFile").addEventListener("change",async e=>{
     for(const it of items){
       const ex=S.articles.find(a=>strip(a.nom)===strip(it.nom)), id=ex?ex.id:store.newId("articles");
       const catN=CATS.find(x=>strip(x)===strip(it.cat))||(ex?ex.categorie:"Autre");
-      const data=Object.assign({},ex?{nom:ex.nom,categorie:ex.categorie,unite:ex.unite||"",seuil:+ex.seuil||0,prixAchat:+ex.prixAchat||0,prixVente:+ex.prixVente||0,lieu:ex.lieu||"",note:ex.note||"",actif:ex.actif!==false,tarif:ex.tarif||"",rendement:+ex.rendement||0}:{nom:it.nom,unite:"",seuil:0,prixAchat:0,prixVente:0,lieu:"",note:"",actif:true,tarif:"",rendement:0},{categorie:catN});
+      const data=Object.assign({},ex?{nom:ex.nom,categorie:ex.categorie,unite:ex.unite||"",seuil:+ex.seuil||0,prixAchat:+ex.prixAchat||0,prixVente:+ex.prixVente||0,lieu:ex.lieu||"",note:ex.note||"",actif:ex.actif!==false,tarif:ex.tarif||"",rendement:+ex.rendement||0,fournisseur:ex.fournisseur||"",colisage:+ex.colisage||0}:{nom:it.nom,unite:"",seuil:0,prixAchat:0,prixVente:0,lieu:"",note:"",actif:true,tarif:"",rendement:0,fournisseur:"",colisage:0},{categorie:catN});
       if(it.un)data.unite=it.un; if(it.se!=="")data.seuil=round2(parseNum(it.se)); if(it.pa!=="")data.prixAchat=round2(parseNum(it.pa)); if(it.pv!=="")data.prixVente=round2(parseNum(it.pv)); if(it.li)data.lieu=it.li;
       ops.push({t:"set",col:"articles",id,data});
       if(it.st!=="")ops.push({t:"set",col:"mouvements",id:store.newId("mouvements"),data:{date:today(),type:"inventaire",article:id,articleNom:data.nom,qte:round2(parseNum(it.st)),pu:data.prixAchat,evenement:"",note:"Import "+f.name,ecart:null,ordre:Date.now()+(i++),par:S.user.nom}});
@@ -4070,11 +4083,139 @@ $("stShop").onclick=()=>{
   if(!l.length){flash("Aucun article sous son seuil.");return;}
   copyText(`Liste de courses (${fdate(today())})\n`+l.map(a=>`- ${a.nom} : ${qfmt(Math.ceil(+a.seuil-st.get(a.id).qty))} ${a.unite||""}`.trim()).join("\n"),`${l.length} article(s) copié(s).`);
 };
-$("seCopy").onclick=()=>{
-  const l=SE_PREP.filter(p=>p.buy>0);
-  if(!l.length){flash("Rien à acheter.");return;}
-  copyText(`Achats pour ${seEv}\n`+l.map(p=>`- ${p.a.nom} : ${qfmt(p.buy)} ${p.a.unite||""}`.trim()).join("\n"),`${l.length} article(s) copié(s).`);
-};
+$("seCourses").onclick=()=>{if(FICHE)location.hash=ficheHash(FICHE,"courses");else{coEv=seEv;location.hash="#courses";}};
+
+/* ================= v17 : liste de courses par fournisseur ================= */
+// Prévu = consommation d'un événement de référence × (1 + ajustement) ; à acheter = prévu − stock actuel,
+// arrondi au multiple d'achat de l'article. Fournisseur : celui de la fiche article, sinon celui du dernier achat.
+// Réglages par événement dans parametres/general.courses[événement] = {ref, adj, qty:{article: prévu saisi}}.
+let coEv=null, CO_G=[], CO_LOCAL={};
+const CO_NONE="Fournisseur à préciser";
+function coSupplierIndex(){
+  const cnt=new Map(), lastF=new Map(), lastPu=new Map();
+  const addName=(k,f)=>{const c=cnt.get(k)||new Map();c.set(f,(c.get(f)||0)+1);cnt.set(k,c);};
+  for(const m of S.mouvements.filter(m=>m.type==="entree").sort(byOrder)){
+    const f=String(m.fournisseur||"").replace(/\s+/g," ").trim(); if(!f)continue;
+    const k=strip(f); addName(k,f); lastF.set(m.article,k); if(+m.pu>0)lastPu.set(m.article+"|"+k,+m.pu);
+  }
+  for(const a of S.articles){const f=String(a.fournisseur||"").replace(/\s+/g," ").trim();if(f&&!cnt.has(strip(f)))addName(strip(f),f);}
+  const label=new Map([...cnt].map(([k,c])=>[k,[...c].sort((x,y)=>y[1]-x[1])[0][0]]));
+  return {label,lastF,lastPu};
+}
+function coSuppliers(){return [...coSupplierIndex().label.values()].sort((a,b)=>a.localeCompare(b,"fr"));}
+function coFourOf(a){const ix=coSupplierIndex(), k=a.fournisseur?strip(a.fournisseur):ix.lastF.get(a.id);return k?(ix.label.get(k)||a.fournisseur||""):"";}
+function coEventsWithConso(exclude){
+  const last=new Map();
+  for(const m of S.mouvements){
+    if(!m.evenement||!(m.type==="sortie"||m.type==="perte"))continue;
+    const n=eventKey(m.evenement).parent; if(n===exclude)continue;
+    const d=String(m.date||""); if(!last.has(n)||d>last.get(n))last.set(n,d);
+  }
+  return [...last].sort((a,b)=>b[1].localeCompare(a[1])||a[0].localeCompare(b[0])).map(x=>x[0]);
+}
+function coRefOptions(ev){
+  const list=coEventsWithConso(ev), fam=famOf(ev), y=yearOf(ev)||9999;
+  const eds=list.filter(n=>famOf(n)===fam&&(yearOf(n)||0)<y).sort((a,b)=>(yearOf(b)||0)-(yearOf(a)||0)).slice(0,3);
+  const auto=eds[0]||list[0]||null, o=[];
+  if(auto)o.push(["auto",`${eds[0]?"Dernière édition":"Dernier événement"} : ${auto}`,[auto],"one"]);
+  if(eds.length>1){o.push(["moy",`Moyenne des ${eds.length} dernières éditions`,eds,"moy"]);o.push(["max",`La plus forte des ${eds.length} dernières éditions`,eds,"max"]);}
+  for(const n of list)o.push(["ev:"+n,n,[n],"one"]);
+  return o;
+}
+function coRef(ev,key){
+  const o=coRefOptions(ev), r=o.find(x=>x[0]===key)||o[0]; if(!r)return null;
+  const [k,label,evs,mode]=r, per=new Map(), maps=evs.map(consoOf);
+  const ids=new Set(maps.flatMap(m=>[...m.keys()]));
+  for(const id of ids){
+    const v=maps.map(m=>Math.max(0,(m.get(id)||{conso:0}).conso)).filter(x=>x>0); if(!v.length)continue;
+    per.set(id,round2(mode==="moy"?v.reduce((s,x)=>s+x,0)/v.length:Math.max(...v)));  // moyenne sur les éditions où l'article a été suivi
+  }
+  return {key:k,label:mode==="one"?evs[0]:label,short:mode==="one"?evs[0]:mode==="moy"?`moyenne de ${evs.join(", ")}`:`maximum de ${evs.join(", ")}`,per};
+}
+function coCfg(ev){const c=Object.assign({},((P().courses||{})[ev])||{},CO_LOCAL[ev]||{});c.qty=Object.assign({},(((P().courses||{})[ev])||{}).qty||{},(CO_LOCAL[ev]||{}).qty||{});return c;}
+async function coSave(patch,texte){
+  const ev=coEv; if(!ev)return;
+  if(!canStock()){const l=CO_LOCAL[ev]=Object.assign({},CO_LOCAL[ev]||{},patch);if(patch.qty)l.qty=Object.assign({},(CO_LOCAL[ev]||{}).qty||{},patch.qty);renderCourses();return;}
+  const all=JSON.parse(JSON.stringify(P().courses||{})), cur=all[ev]||{};
+  all[ev]=Object.assign({},cur,patch,patch.qty?{qty:Object.assign({},cur.qty||{},patch.qty)}:{});
+  await run(store.commit([{t:"merge",col:"parametres",id:"general",data:{courses:all}}],texte?{action:"Stock",texte}:[]),null);
+}
+function coPlan(ev){
+  const cfg=coCfg(ev), R=coRef(ev,cfg.ref||"auto"), st=stockState(), ix=coSupplierIndex(), adj=+cfg.adj||0, f=1+adj/100;
+  const A=new Map(S.articles.map(a=>[a.id,a])), lines=[], seen=new Set();
+  const push=(a,ref,need0,why)=>{
+    const s=(st.get(a.id)||{qty:0}).qty, have=Math.max(0,s), col=+a.colisage>1?+a.colisage:1;
+    const ov=cfg.qty[a.id], manual=ov!=null&&ov!==""&&isFinite(+ov);
+    const need=manual?+ov:need0, raw=Math.max(0,need-have);
+    const buy=raw<=0.005?0:manual?round2(raw):Math.ceil(raw/col-1e-9)*col;
+    const fk=a.fournisseur?strip(a.fournisseur):(ix.lastF.get(a.id)||""), fl=fk?(ix.label.get(fk)||a.fournisseur):CO_NONE;
+    const pu=(fk&&ix.lastPu.get(a.id+"|"+fk))||+a.prixAchat||0;
+    lines.push({a,s,ref,need:round2(need),buy,col,manual,why,fk,fl,pu});
+  };
+  if(R)for(const [id,c] of R.per){const a=A.get(id);if(!a||a.actif===false||!(c>0))continue;seen.add(id);push(a,c,c*f,"ref");}
+  if($("coSeuil").checked)for(const a of S.articles){if(a.actif===false||seen.has(a.id)||!(+a.seuil>0))continue;if((st.get(a.id)||{qty:0}).qty<+a.seuil){seen.add(a.id);push(a,null,+a.seuil,"seuil");}}
+  return {cfg,R,adj,lines};
+}
+function renderCourses(){
+  const names=[...new Set([...pvNames(),...S.mouvements.map(m=>m.evenement?eventKey(m.evenement).parent:"").filter(Boolean),...M.events.map(e=>e.name)])].sort((a,b)=>(yearOf(b)||0)-(yearOf(a)||0)||a.localeCompare(b));
+  if(FICHE&&!names.includes(FICHE))names.unshift(FICHE);
+  if(!coEv||!names.includes(coEv))coEv=pvNames()[0]||names[0]||null;
+  $("coSel").innerHTML=names.map(n=>`<option ${n===coEv?"selected":""}>${esc(n)}</option>`).join("");
+  $("fourList").innerHTML=coSuppliers().map(f=>`<option value="${esc(f)}"></option>`).join("");
+  if(!coEv){$("coGroups").innerHTML=`<div class="card"><p class="muted" style="margin:0">Créez d'abord un événement.</p></div>`;return;}
+  const {cfg,R,adj,lines}=coPlan(coEv), ws=canStock(), opts=coRefOptions(coEv);
+  $("coRef").innerHTML=opts.length?opts.map(([k,l])=>`<option value="${esc(k)}" ${R&&k===R.key?"selected":""}>${esc(l)}</option>`).join(""):`<option value="">Aucun événement passé avec des sorties de stock</option>`;
+  $("coRef").disabled=!opts.length;
+  if(document.activeElement!==$("coAdj"))$("coAdj").value=adj?String(adj).replace(".",","):"";
+  const nMan=lines.filter(l=>l.manual).length; $("coReset").hidden=!nMan; $("coReset").textContent=`Effacer les quantités modifiées (${nMan})`;
+  $("coTxt").textContent=R?`Prévu = consommé (${R.short})${adj?` ${adj>0?"+":"−"} ${Math.abs(adj)} %`:""}. À acheter = prévu − stock actuel, arrondi au multiple d'achat de l'article. Fournisseur : celui de la fiche article, sinon celui du dernier achat, au dernier prix payé chez lui. « Enregistrer l'achat » ouvre la réception de stock préremplie : corrigez d'après le ticket, la liste se met à jour.`
+    :"Aucun événement passé n'a de sorties de stock : la liste ne reprend que les articles sous leur seuil. Faites les sorties et retours de stock pendant les événements (ou importez les factures en « consommées ») pour que la liste se calcule ensuite toute seule.";
+  const groups=new Map();
+  for(const l of lines){const k=l.fk||"~";if(!groups.has(k))groups.set(k,{key:k,label:l.fl,lines:[]});groups.get(k).lines.push(l);}
+  CO_G=[...groups.values()].map(g=>Object.assign(g,{tot:sumOf(g.lines,l=>l.buy*l.pu),n:g.lines.filter(l=>l.buy>0).length}))
+    .sort((x,y)=>(x.key==="~")-(y.key==="~")||(y.n>0)-(x.n>0)||y.tot-x.tot||x.label.localeCompare(y.label,"fr"));
+  CO_G.forEach(g=>g.lines.sort((x,y)=>artSort(x.a,y.a)));
+  const buys=lines.filter(l=>l.buy>0), tot=sumOf(buys,l=>l.buy*l.pu), none=buys.filter(l=>!l.fk).length, noPrice=buys.filter(l=>!l.pu).length;
+  $("coTiles").innerHTML=`
+    <div class="tile acc"><h3>Coût estimé des courses</h3><div class="v">${fm(tot)}</div><div class="s">${noPrice?`${noPrice} article(s) sans prix connu`:"aux derniers prix payés"}</div></div>
+    <div class="tile"><h3>Articles à acheter</h3><div class="v">${buys.length}</div><div class="s">sur ${lines.length} suivis pour l'événement</div></div>
+    <div class="tile"><h3>Fournisseurs</h3><div class="v">${CO_G.filter(g=>g.n&&g.key!=="~").length}</div><div class="s">${esc(CO_G.filter(g=>g.n&&g.key!=="~").map(g=>g.label).slice(0,4).join(", ")||"·")}</div></div>
+    <div class="tile ${none?"bad":""}"><h3>Fournisseur à préciser</h3><div class="v">${none}</div><div class="s">${none?"renseignez-le dans la liste":"tous les articles sont rattachés"}</div></div>`;
+  const all=$("coAll").checked, refH=R?(R.key==="moy"?"Consommé (moyenne)":R.key==="max"?"Consommé (maximum)":`Consommé à ${esc(R.label)}`):"Seuil";
+  const vis=CO_G.map((g,i)=>({g,i,ls:g.lines.filter(l=>all||l.buy>0)})).filter(x=>x.ls.length);
+  $("coGroups").innerHTML=vis.length?vis.map(({g,i,ls})=>`<div class="card co-g"><div class="row between"><h2>${esc(g.label)} <span class="small muted">· ${g.n} article(s)${g.tot?` · ≈ ${fm(g.tot)}`:""}</span></h2>
+    <div class="row co-act">${g.n?`<button type="button" class="mini" data-cocopy="${i}">Copier</button>${navigator.share?`<button type="button" class="mini" data-coshare="${i}">Partager</button>`:""}${ws?`<button type="button" class="mini primary" data-corec="${i}">Enregistrer l'achat</button>`:""}`:""}</div></div>
+    <div class="scroll"><table><thead><tr><th>Article</th><th class="r">En stock</th><th class="r">${refH}</th><th class="r">Prévu</th><th class="r">À acheter</th><th class="r">Prix unit.</th><th class="r">Coût estimé</th><th>Fournisseur</th></tr></thead><tbody>${ls.map(l=>`<tr><td>${esc(l.a.nom)} <span class="small muted">${esc(l.a.unite||"")}</span>${l.why==="seuil"?` <span class="pill warn">sous le seuil</span>`:""}${l.manual?` <span class="pill neutral">modifié</span>`:""}</td>
+      <td class="r num">${qfmt(l.s)}</td><td class="r num">${l.ref!=null?qfmt(l.ref):`seuil ${qfmt(l.a.seuil)}`}</td>
+      <td class="r num">${`<input type="text" inputmode="decimal" data-coq="${esc(l.a.id)}" value="${esc(String(l.need).replace(".",","))}" aria-label="Quantité prévue ${esc(l.a.nom)}" style="width:80px;text-align:right">`}</td>
+      <td class="r num"><b>${l.buy?qfmt(l.buy):"·"}</b>${l.buy&&l.col>1&&!l.manual?`<div class="small muted">${qfmt(l.buy/l.col)} × ${qfmt(l.col)}</div>`:""}</td>
+      <td class="r num">${l.pu?fm(l.pu):"·"}</td><td class="r num">${l.buy&&l.pu?fm(l.buy*l.pu):"·"}</td>
+      <td>${ws?`<input type="text" list="fourList" data-cof="${esc(l.a.id)}" value="${esc(l.a.fournisseur||"")}" placeholder="${esc(l.fk?l.fl:"à préciser")}" aria-label="Fournisseur ${esc(l.a.nom)}" style="width:140px">`:`<span class="small">${esc(l.fk?l.fl:"·")}</span>`}</td></tr>`).join("")}
+      <tr class="total"><td colspan="6">Total ${esc(g.label)}</td><td class="r num">${fm(g.tot)}</td><td></td></tr></tbody></table></div></div>`).join("")
+    :`<div class="card"><p class="muted" style="margin:0">${lines.length?"Le stock actuel couvre toute la consommation prévue : rien à acheter.":"Aucun article à prévoir pour cet événement."}</p></div>`;
+}
+function coText(g){return `${g.label}${g.tot?` (≈ ${fm(g.tot)})`:""}\n`+g.lines.filter(l=>l.buy>0).map(l=>`- ${l.a.nom} : ${qfmt(l.buy)} ${l.a.unite||""}`.trim()).join("\n");}
+function coHead(){const {R,adj}=coPlan(coEv);return `Courses pour ${coEv}${R?` (d'après ${R.short}${adj?`, ${adj>0?"+":"−"}${Math.abs(adj)} %`:""})`:""}`;}
+$("coSel").addEventListener("change",e=>{coEv=e.target.value;renderCourses();});
+$("coRef").addEventListener("change",e=>{const o=e.target.selectedOptions[0];coSave({ref:e.target.value},`Courses ${coEv} : calcul d'après ${o?o.textContent:e.target.value}`);});
+$("coAdj").addEventListener("change",e=>{const v=round2(parseNum(e.target.value));coSave({adj:v},`Courses ${coEv} : ajustement de la fréquentation ${v>0?"+":""}${v} %`);});
+$("coSeuil").addEventListener("change",renderCourses); $("coAll").addEventListener("change",renderCourses);
+$("coPrint").onclick=()=>window.print();
+$("coCopy").onclick=()=>{const gs=CO_G.filter(g=>g.n);if(!gs.length){flash("Rien à acheter.");return;}copyText(coHead()+"\n\n"+gs.map(coText).join("\n\n"),`Liste copiée : ${gs.length} fournisseur(s).`);};
+$("coReset").onclick=async()=>{const q=coCfg(coEv).qty, z={};for(const k in q)if(q[k]!=null)z[k]=null;if(!Object.keys(z).length)return;if(await ask(`Revenir aux quantités calculées pour ${coEv} ?`,"Effacer")){if(CO_LOCAL[coEv])delete CO_LOCAL[coEv].qty;if(canStock())coSave({qty:z},`Courses ${coEv} : quantités modifiées effacées`);else renderCourses();}};
+$("coGroups").addEventListener("change",e=>{
+  const t=e.target;
+  if(t.dataset.coq){const id=t.dataset.coq, v=String(t.value).trim();coSave({qty:{[id]:v===""?null:round2(parseNum(v))}});return;}
+  if(t.dataset.cof&&canStock()){const a=S.articles.find(x=>x.id===t.dataset.cof);if(!a)return;const v=String(t.value).replace(/\s+/g," ").trim();
+    run(store.commit([{t:"update",col:"articles",id:a.id,data:{fournisseur:v}}],{action:"Stock",texte:`Article « ${a.nom} » : fournisseur habituel ${v||"retiré (dernier achat)"}`}),v?`${a.nom} : acheté chez ${v}.`:`${a.nom} : fournisseur du dernier achat.`);}
+});
+$("coGroups").addEventListener("click",e=>{
+  let t;
+  if((t=e.target.closest("[data-cocopy]"))){const g=CO_G[+t.dataset.cocopy];if(g)copyText(coHead()+"\n\n"+coText(g),`Liste ${g.label} copiée.`);return;}
+  if((t=e.target.closest("[data-coshare]"))){const g=CO_G[+t.dataset.coshare];if(g)navigator.share({title:`Courses ${g.label}`,text:coHead()+"\n\n"+coText(g)}).catch(()=>{});return;}
+  if((t=e.target.closest("[data-corec]"))){const g=CO_G[+t.dataset.corec];if(!g)return;const ls=g.lines.filter(l=>l.buy>0);
+    openMvt("entree",{evt:coEv,note:g.key==="~"?"":g.label,des:`Courses ${g.key==="~"?"":g.label+" "}– ${coEv}`,qty:Object.fromEntries(ls.map(l=>[l.a.id,String(l.buy).replace(".",",")])),pu:Object.fromEntries(ls.map(l=>[l.a.id,dec(l.pu)])),only:new Set(ls.map(l=>l.a.id))});}
+});
 
 /* ---------- clics de la partie stock et prévisionnel ---------- */
 document.addEventListener("click",async e=>{
@@ -4284,7 +4425,7 @@ $("fBV").addEventListener("submit",async ev=>{
     if(x.q>0){mv("entree",evt);if(conso&&evt)mv("sortie",evt);}
     else{if(conso&&evt)mv("retour",evt);mv("retfour",evt);}
   }
-  for(const k of touched){const a=arts.get(k);const {id,...data}=a;ops.unshift({t:"set",col:"articles",id,data:{nom:data.nom,categorie:data.categorie,unite:data.unite||"",seuil:+data.seuil||0,prixAchat:+data.prixAchat||0,prixVente:+data.prixVente||0,lieu:data.lieu||"",note:data.note||"",actif:data.actif!==false,tarif:data.tarif||"",rendement:+data.rendement||0}});}
+  for(const k of touched){const a=arts.get(k);const {id,...data}=a;ops.unshift({t:"set",col:"articles",id,data:{nom:data.nom,categorie:data.categorie,unite:data.unite||"",seuil:+data.seuil||0,prixAchat:+data.prixAchat||0,prixVente:+data.prixVente||0,lieu:data.lieu||"",note:data.note||"",actif:data.actif!==false,tarif:data.tarif||"",rendement:+data.rendement||0,fournisseur:data.fournisseur||"",colisage:+data.colisage||0}});}
   const px={};
   for(const x of X.items){if(x.pv==null||!x.evt||!x.tar)continue;const t=tarifs().find(t=>t.id===x.tar||strip(t.nom)===strip(x.tar));if(!t||Math.abs(x.pv-(+t.prix||0))<0.005)continue;(px[x.evt]=px[x.evt]||{})[t.id]=x.pv;}
   if(Object.keys(px).length){const all=JSON.parse(JSON.stringify(P().prixEv||{}));for(const [e,o] of Object.entries(px))all[e]=Object.assign({},all[e]||{},o);ops.push({t:"merge",col:"parametres",id:"general",data:{prixEv:all}});}
@@ -5338,8 +5479,9 @@ $("nfTest").onclick=async()=>{
 $("jWho").addEventListener("change",renderJournal); $("jAct").addEventListener("change",renderJournal); $("jQ").addEventListener("input",renderJournal);
 
 /* ---------- version de l'application ---------- */
-const APP_VERSION="16.0", APP_DATE="2026-11-24";
+const APP_VERSION="17.0", APP_DATE="2026-11-26";
 const CHANGELOG=[
+  ["17.0","2026-11-26",["Liste de courses par fournisseur (onglet Courses de l'événement et du stock) : reprend la consommation de la dernière édition, d'une moyenne ou d'un autre événement, retire le stock actuel et regroupe les achats par fournisseur (Super U, ABD…) avec le coût estimé aux derniers prix payés.","Ajustement de la fréquentation en %, quantités modifiables, articles sous leur seuil ajoutés, copie, partage et impression par fournisseur.","« Enregistrer l'achat » ouvre la réception de stock préremplie pour ce fournisseur : la liste se met à jour après les courses.","Fiche article : fournisseur habituel et multiple d'achat (pack de 24, carton de 6…)."]],
   ["16.0","2026-11-24",["Scanner un ticket ou une facture (photo ou PDF) : montant, date, fournisseur, n° de facture, moyen de paiement et catégorie préremplis ; le document est joint à l'opération.","Les pièces jointes, logos et reçus fiscaux sont envoyés dans le Drive par le script du comité : plus besoin de se connecter à Google."]],
   ["15.0","2026-11-24",["Téléphone : toutes les fenêtres s'ouvrent depuis le bas et se ferment en glissant vers le bas ; boutons Enregistrer toujours visibles.","Listes de choix longues (événement, catégorie, article…) : panneau avec recherche.","Filtres repliés derrière un bouton « Filtres » ; cartes résumées (3 informations), détail au toucher.","Réglages en sections repliables.","Tirer vers le bas pour actualiser ; glisser depuis le bord gauche pour revenir ; « À faire » : glisser vers la gauche pour remettre à demain.","Mode soirée dans chaque événement : convives (HelloAsso + liste Excel) à cocher à l'arrivée, encaissement sur place, caisse, sorties de stock.","Thème clair ou sombre selon le réglage du téléphone, tant qu'aucun choix n'a été fait."]],
   ["14.5","2026-11-23",["Téléphone : le journal des connexions (Réglages) ne déborde plus sur les autres cadres."]],
