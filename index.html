@@ -1154,7 +1154,13 @@ tr.dayh td span{float:right}
       <p class="small muted" style="margin:0" id="coTxt"></p>
     </div>
     <div class="tiles" id="coTiles"></div>
+    <div class="row co-act"><button type="button" class="primary" id="coAddBtn">+ Ajouter un article à la liste</button><div class="row" id="coRemoved" hidden></div></div>
     <div id="coGroups"></div>
+    <div class="card co-act" id="coStockCard">
+      <div class="row between"><h2>Articles en stock</h2><span class="small muted" id="coStCount"></span></div>
+      <div class="row"><div class="chips" id="coStCats"></div><input type="search" id="coStQ" placeholder="Rechercher un article du stock" aria-label="Rechercher un article du stock"></div>
+      <div class="scroll" style="max-height:60vh;overflow-y:auto"><table id="coStTable"></table></div>
+    </div>
     <datalist id="fourList"></datalist>
   </section>
 
@@ -1685,6 +1691,20 @@ tr.dayh td span{float:right}
   <p class="small muted" style="margin:0">Quantité × prix unitaire calcule le montant. Pour une recette, ils permettent de calculer combien il faut vendre pour équilibrer l'événement.</p>
   <div id="lErr" class="msg err" hidden></div>
   <div class="row between"><button type="button" class="danger" id="lDel">Supprimer</button><div class="row"><button type="button" data-close>Annuler</button><button type="submit" class="primary">Enregistrer</button></div></div>
+</form></dialog>
+
+<!-- liste de courses : ajouter ou remplacer un article -->
+<dialog id="dlgCoP" class="wide"><form id="fCoP">
+  <h2 id="coPT">Ajouter un article</h2>
+  <p style="margin:0" id="coPInfo"></p>
+  <div class="row"><div class="chips" id="coPCats"></div><input type="search" id="coPQ" placeholder="Rechercher dans le stock" aria-label="Rechercher dans le stock"></div>
+  <div class="scroll" style="max-height:42vh;overflow-y:auto"><table id="coPTable"></table></div>
+  <div class="grid2">
+    <div class="field"><label for="coPN" id="coPNL">Quantité prévue</label><input type="text" inputmode="decimal" id="coPN"></div>
+    <div class="field" id="coPAllF"><label class="small" style="display:flex;gap:6px;align-items:center;margin-top:24px"><input type="checkbox" id="coPAll" checked style="width:auto"> Remplacer aussi pour les prochains événements</label></div>
+  </div>
+  <div id="coPErr" class="msg err" hidden></div>
+  <div class="row" style="justify-content:flex-end"><button type="button" data-close>Annuler</button><button type="submit" class="primary" id="coPOk">Valider</button></div>
 </form></dialog>
 
 <!-- article de stock -->
@@ -4132,29 +4152,44 @@ function coRef(ev,key){
   }
   return {key:k,label:mode==="one"?evs[0]:label,short:mode==="one"?evs[0]:mode==="moy"?`moyenne de ${evs.join(", ")}`:`maximum de ${evs.join(", ")}`,per};
 }
-function coCfg(ev){const c=Object.assign({},((P().courses||{})[ev])||{},CO_LOCAL[ev]||{});c.qty=Object.assign({},(((P().courses||{})[ev])||{}).qty||{},(CO_LOCAL[ev]||{}).qty||{});return c;}
-async function coSave(patch,texte){
+const CO_MAPS=["qty","excl","add","rep"];
+function coCfg(ev){
+  const g=((P().courses||{})[ev])||{}, l=CO_LOCAL[ev]||{}, c=Object.assign({},g,l);
+  for(const k of CO_MAPS)c[k]=Object.assign({},g[k]||{},l[k]||{});
+  return c;
+}
+// Remplacements : propres à l'événement (cfg.rep) ou valables partout (parametres.coursesEq) ; null = annulé.
+function coRepOf(cfg){const r=Object.assign({},P().coursesEq||{});for(const k in cfg.rep||{})if(cfg.rep[k]&&cfg.rep[k].to)r[k]=cfg.rep[k];for(const k in r)if(!r[k]||!r[k].to)delete r[k];return r;}
+async function coSave(patch,texte,eq){
   const ev=coEv; if(!ev)return;
-  if(!canStock()){const l=CO_LOCAL[ev]=Object.assign({},CO_LOCAL[ev]||{},patch);if(patch.qty)l.qty=Object.assign({},(CO_LOCAL[ev]||{}).qty||{},patch.qty);renderCourses();return;}
-  const all=JSON.parse(JSON.stringify(P().courses||{})), cur=all[ev]||{};
-  all[ev]=Object.assign({},cur,patch,patch.qty?{qty:Object.assign({},cur.qty||{},patch.qty)}:{});
-  await run(store.commit([{t:"merge",col:"parametres",id:"general",data:{courses:all}}],texte?{action:"Stock",texte}:[]),null);
+  const mergeInto=cur=>{const n=Object.assign({},cur,patch);for(const k of CO_MAPS)if(patch[k])n[k]=Object.assign({},cur[k]||{},patch[k]);return n;};
+  if(!canStock()){CO_LOCAL[ev]=mergeInto(CO_LOCAL[ev]||{});renderCourses();return;}
+  const all=JSON.parse(JSON.stringify(P().courses||{})); all[ev]=mergeInto(all[ev]||{});
+  const data={courses:all}; if(eq)data.coursesEq=Object.assign(JSON.parse(JSON.stringify(P().coursesEq||{})),eq);
+  await run(store.commit([{t:"merge",col:"parametres",id:"general",data}],texte?{action:"Stock",texte}:[]),null);
 }
 function coPlan(ev){
   const cfg=coCfg(ev), R=coRef(ev,cfg.ref||"auto"), st=stockState(), ix=coSupplierIndex(), adj=+cfg.adj||0, f=1+adj/100;
-  const A=new Map(S.articles.map(a=>[a.id,a])), lines=[], seen=new Set();
-  const push=(a,ref,need0,why)=>{
-    const s=(st.get(a.id)||{qty:0}).qty, have=Math.max(0,s), col=+a.colisage>1?+a.colisage:1;
+  const A=new Map(S.articles.map(a=>[a.id,a])), lines=[], seen=new Set(), rep=coRepOf(cfg), removed=[];
+  const push=(a,ref,need0,why,from)=>{
+    const s=(st.get(a.id)||{qty:0}).qty, old=round2(sumOf(from||[],x=>x.stock/x.ratio)), have=Math.max(0,s)+old, col=+a.colisage>1?+a.colisage:1;
     const ov=cfg.qty[a.id], manual=ov!=null&&ov!==""&&isFinite(+ov);
     const need=manual?+ov:need0, raw=Math.max(0,need-have);
     const buy=raw<=0.005?0:manual?round2(raw):Math.ceil(raw/col-1e-9)*col;
     const fk=a.fournisseur?strip(a.fournisseur):(ix.lastF.get(a.id)||""), fl=fk?(ix.label.get(fk)||a.fournisseur):CO_NONE;
     const pu=(fk&&ix.lastPu.get(a.id+"|"+fk))||+a.prixAchat||0;
-    lines.push({a,s,ref,need:round2(need),buy,col,manual,why,fk,fl,pu});
+    lines.push({a,s,old,ref,need:round2(need),buy,col,manual,why,fk,fl,pu,from:from||[]});
   };
-  if(R)for(const [id,c] of R.per){const a=A.get(id);if(!a||a.actif===false||!(c>0))continue;seen.add(id);push(a,c,c*f,"ref");}
-  if($("coSeuil").checked)for(const a of S.articles){if(a.actif===false||seen.has(a.id)||!(+a.seuil>0))continue;if((st.get(a.id)||{qty:0}).qty<+a.seuil){seen.add(a.id);push(a,null,+a.seuil,"seuil");}}
-  return {cfg,R,adj,lines};
+  // consommation de référence, reportée sur l'article de remplacement (converti avec le rapport saisi)
+  const agg=new Map();
+  if(R)for(const [id,c] of R.per){
+    if(!(c>0))continue; const r=rep[id], to=r&&A.get(r.to)?r.to:id, q=to===id?c:c/(+r.ratio||1);
+    const x=agg.get(to)||{q:0,from:[]}; x.q+=q; if(to!==id)x.from.push({id,nom:(A.get(id)||{nom:"(article supprimé)"}).nom,ratio:+r.ratio||1,c,stock:Math.max(0,(st.get(id)||{qty:0}).qty),glob:!(cfg.rep&&cfg.rep[id])}); agg.set(to,x);
+  }
+  for(const [id,x] of agg){const a=A.get(id);if(!a)continue;if(cfg.excl[id]){removed.push(a);continue;}if(a.actif===false&&!x.from.length)continue;seen.add(id);push(a,round2(x.q),x.q*f,"ref",x.from);}
+  for(const id in cfg.add){const a=A.get(id);if(!cfg.add[id]||!a||seen.has(id))continue;if(cfg.excl[id]){removed.push(a);continue;}seen.add(id);push(a,null,0,"ajout");}
+  if($("coSeuil").checked)for(const a of S.articles){if(a.actif===false||seen.has(a.id)||!(+a.seuil>0))continue;if((st.get(a.id)||{qty:0}).qty<+a.seuil){if(cfg.excl[a.id]){removed.push(a);continue;}seen.add(a.id);push(a,null,+a.seuil,"seuil");}}
+  return {cfg,R,adj,lines,removed,rep};
 }
 function renderCourses(){
   const names=[...new Set([...pvNames(),...S.mouvements.map(m=>m.evenement?eventKey(m.evenement).parent:"").filter(Boolean),...M.events.map(e=>e.name)])].sort((a,b)=>(yearOf(b)||0)-(yearOf(a)||0)||a.localeCompare(b));
@@ -4163,7 +4198,7 @@ function renderCourses(){
   $("coSel").innerHTML=names.map(n=>`<option ${n===coEv?"selected":""}>${esc(n)}</option>`).join("");
   $("fourList").innerHTML=coSuppliers().map(f=>`<option value="${esc(f)}"></option>`).join("");
   if(!coEv){$("coGroups").innerHTML=`<div class="card"><p class="muted" style="margin:0">Créez d'abord un événement.</p></div>`;return;}
-  const {cfg,R,adj,lines}=coPlan(coEv), ws=canStock(), opts=coRefOptions(coEv);
+  const {cfg,R,adj,lines,removed}=coPlan(coEv), ws=canStock(), opts=coRefOptions(coEv);
   $("coRef").innerHTML=opts.length?opts.map(([k,l])=>`<option value="${esc(k)}" ${R&&k===R.key?"selected":""}>${esc(l)}</option>`).join(""):`<option value="">Aucun événement passé avec des sorties de stock</option>`;
   $("coRef").disabled=!opts.length;
   if(document.activeElement!==$("coAdj"))$("coAdj").value=adj?String(adj).replace(".",","):"";
@@ -4185,14 +4220,19 @@ function renderCourses(){
   const vis=CO_G.map((g,i)=>({g,i,ls:g.lines.filter(l=>all||l.buy>0)})).filter(x=>x.ls.length);
   $("coGroups").innerHTML=vis.length?vis.map(({g,i,ls})=>`<div class="card co-g"><div class="row between"><h2>${esc(g.label)} <span class="small muted">· ${g.n} article(s)${g.tot?` · ≈ ${fm(g.tot)}`:""}</span></h2>
     <div class="row co-act">${g.n?`<button type="button" class="mini" data-cocopy="${i}">Copier</button>${navigator.share?`<button type="button" class="mini" data-coshare="${i}">Partager</button>`:""}${ws?`<button type="button" class="mini primary" data-corec="${i}">Enregistrer l'achat</button>`:""}`:""}</div></div>
-    <div class="scroll"><table><thead><tr><th>Article</th><th class="r">En stock</th><th class="r">${refH}</th><th class="r">Prévu</th><th class="r">À acheter</th><th class="r">Prix unit.</th><th class="r">Coût estimé</th><th>Fournisseur</th></tr></thead><tbody>${ls.map(l=>`<tr><td>${esc(l.a.nom)} <span class="small muted">${esc(l.a.unite||"")}</span>${l.why==="seuil"?` <span class="pill warn">sous le seuil</span>`:""}${l.manual?` <span class="pill neutral">modifié</span>`:""}</td>
-      <td class="r num">${qfmt(l.s)}</td><td class="r num">${l.ref!=null?qfmt(l.ref):`seuil ${qfmt(l.a.seuil)}`}</td>
+    <div class="scroll"><table><thead><tr><th>Article</th><th class="r">En stock</th><th class="r">${refH}</th><th class="r">Prévu</th><th class="r">À acheter</th><th class="r">Prix unit.</th><th class="r">Coût estimé</th><th>Fournisseur</th></tr></thead><tbody>${ls.map(l=>`<tr><td style="min-width:190px">${esc(l.a.nom)} <span class="small muted">${esc(l.a.unite||"")}</span>${l.why==="seuil"?` <span class="pill warn">sous le seuil</span>`:""}${l.why==="ajout"?` <span class="pill good">ajouté</span>`:""}${l.from.map(x=>`<div class="small muted">remplace ${esc(x.nom)} (consommé ${qfmt(x.c)}${x.stock?`, en stock ${qfmt(x.stock)}`:""}${x.ratio!==1?`, ÷ ${qfmt(x.ratio)}`:""}) <button type="button" class="link small co-act" data-counrep="${esc(x.id)}">annuler</button></div>`).join("")}<div class="small co-act"><button type="button" class="link small" data-corep="${esc(l.a.id)}">Remplacer</button> · <button type="button" class="link small neg" data-codel="${esc(l.a.id)}">Retirer</button></div>${l.manual&&l.why!=="ajout"?` <span class="pill neutral">modifié</span>`:""}</td>
+      <td class="r num">${qfmt(l.s)}${l.old?`<div class="small muted">+ ${qfmt(l.old)} ancien format</div>`:""}</td><td class="r num">${l.ref!=null?qfmt(l.ref):l.why==="seuil"?`seuil ${qfmt(l.a.seuil)}`:"·"}</td>
       <td class="r num">${`<input type="text" inputmode="decimal" data-coq="${esc(l.a.id)}" value="${esc(String(l.need).replace(".",","))}" aria-label="Quantité prévue ${esc(l.a.nom)}" style="width:80px;text-align:right">`}</td>
       <td class="r num"><b>${l.buy?qfmt(l.buy):"·"}</b>${l.buy&&l.col>1&&!l.manual?`<div class="small muted">${qfmt(l.buy/l.col)} × ${qfmt(l.col)}</div>`:""}</td>
       <td class="r num">${l.pu?fm(l.pu):"·"}</td><td class="r num">${l.buy&&l.pu?fm(l.buy*l.pu):"·"}</td>
       <td>${ws?`<input type="text" list="fourList" data-cof="${esc(l.a.id)}" value="${esc(l.a.fournisseur||"")}" placeholder="${esc(l.fk?l.fl:"à préciser")}" aria-label="Fournisseur ${esc(l.a.nom)}" style="width:140px">`:`<span class="small">${esc(l.fk?l.fl:"·")}</span>`}</td></tr>`).join("")}
       <tr class="total"><td colspan="6">Total ${esc(g.label)}</td><td class="r num">${fm(g.tot)}</td><td></td></tr></tbody></table></div></div>`).join("")
     :`<div class="card"><p class="muted" style="margin:0">${lines.length?"Le stock actuel couvre toute la consommation prévue : rien à acheter.":"Aucun article à prévoir pour cet événement."}</p></div>`;
+  $("coRemoved").hidden=!removed.length;
+  $("coRemoved").innerHTML=removed.length?`<span class="small muted">Retirés de la liste :</span> `+removed.sort(artSort).map(a=>`<span class="chip">${esc(a.nom)} <button type="button" class="link small" data-counex="${esc(a.id)}">rétablir</button></span>`).join(" "):"";
+  CO_LINES=new Map(lines.map(l=>[l.a.id,l])); CO_REMOVED=new Set(removed.map(a=>a.id));
+  renderCoStock();
+
 }
 function coText(g){return `${g.label}${g.tot?` (≈ ${fm(g.tot)})`:""}\n`+g.lines.filter(l=>l.buy>0).map(l=>`- ${l.a.nom} : ${qfmt(l.buy)} ${l.a.unite||""}`.trim()).join("\n");}
 function coHead(){const {R,adj}=coPlan(coEv);return `Courses pour ${coEv}${R?` (d'après ${R.short}${adj?`, ${adj>0?"+":"−"}${Math.abs(adj)} %`:""})`:""}`;}
@@ -4215,6 +4255,90 @@ $("coGroups").addEventListener("click",e=>{
   if((t=e.target.closest("[data-coshare]"))){const g=CO_G[+t.dataset.coshare];if(g)navigator.share({title:`Courses ${g.label}`,text:coHead()+"\n\n"+coText(g)}).catch(()=>{});return;}
   if((t=e.target.closest("[data-corec]"))){const g=CO_G[+t.dataset.corec];if(!g)return;const ls=g.lines.filter(l=>l.buy>0);
     openMvt("entree",{evt:coEv,note:g.key==="~"?"":g.label,des:`Courses ${g.key==="~"?"":g.label+" "}– ${coEv}`,qty:Object.fromEntries(ls.map(l=>[l.a.id,String(l.buy).replace(".",",")])),pu:Object.fromEntries(ls.map(l=>[l.a.id,dec(l.pu)])),only:new Set(ls.map(l=>l.a.id))});}
+});
+
+/* liste de courses : visu du stock, ajout, retrait et remplacement d'articles */
+let CO_LINES=new Map(), CO_REMOVED=new Set(), coStCat="all", COP={mode:"add",from:null,sel:null,cat:"all"};
+function coCatChips(cat,attr){
+  const act=S.articles.filter(a=>a.actif!==false);
+  return [["all","Tous"],...CATS.map(c=>[c,c])].map(([k,l])=>[k,l,k==="all"?act.length:act.filter(a=>a.categorie===k).length]).filter(x=>x[2]>0).map(([k,l,n])=>`<button type="button" class="chip ${cat===k?"on":""}" ${attr}="${esc(k)}">${esc(l)} · ${n}</button>`).join("");
+}
+function coStockRows(cat,q,ix){
+  const st=stockState();
+  return S.articles.filter(a=>a.actif!==false&&(cat==="all"||a.categorie===cat)&&(!q||strip(a.nom+" "+(a.fournisseur||"")+" "+(a.lieu||"")+" "+(a.unite||"")).includes(q))).sort(artSort)
+    .map(a=>{const k=a.fournisseur?strip(a.fournisseur):ix.lastF.get(a.id);return {a,s:(st.get(a.id)||{qty:0}).qty,four:k?(ix.label.get(k)||a.fournisseur):""};});
+}
+function renderCoStock(){
+  const ix=coSupplierIndex(), rows=coStockRows(coStCat,strip($("coStQ").value),ix);
+  $("coStCats").innerHTML=coCatChips(coStCat,"data-costc"); $("coStCount").textContent=`${rows.length} article(s)`;
+  $("coStTable").innerHTML=`<thead><tr><th>Article</th><th>Catégorie</th><th class="r">En stock</th><th class="r">Seuil</th><th>Fournisseur</th><th>Dans la liste</th><th></th></tr></thead><tbody>${rows.map(({a,s,four})=>{
+    const l=CO_LINES.get(a.id), [sl,sc]=artStatus(a,s), out=CO_REMOVED.has(a.id);
+    return `<tr><td>${esc(a.nom)} <span class="small muted">${esc(a.unite||"")}</span>${a.lieu?`<div class="small muted">${esc(a.lieu)}</div>`:""}</td><td class="small">${esc(a.categorie||"")}</td><td class="r num"><b>${qfmt(s)}</b> <span class="pill ${sc}">${sl}</span></td><td class="r num">${+a.seuil?qfmt(a.seuil):"·"}</td><td class="small">${esc(four||"·")}</td><td class="small">${l?(l.buy?`à acheter : <b>${qfmt(l.buy)}</b>`:"stock suffisant"):out?"retiré":"·"}</td><td>${l?"":out?`<button type="button" class="mini" data-counex="${esc(a.id)}">Rétablir</button>`:`<button type="button" class="mini" data-coadd="${esc(a.id)}">+ Ajouter</button>`}</td></tr>`;
+  }).join("")||`<tr><td colspan="7" class="muted">${S.articles.length?"Aucun article pour ce filtre.":"Aucun article en stock."}</td></tr>`}</tbody>`;
+}
+function openCoPick(mode,id){
+  COP={mode,from:mode==="rep"?id:null,sel:mode==="add"?id||null:null,cat:"all"};
+  if(mode==="rep"){
+    const a=S.articles.find(x=>x.id===id)||{nom:"?"}, l=CO_LINES.get(id);
+    $("coPT").textContent=`Remplacer « ${a.nom} »`;
+    $("coPInfo").innerHTML=`Choisissez l'article du stock qui remplace <b>${esc(a.nom)}</b>${l&&l.ref!=null?` (consommé : ${qfmt(l.ref)} ${esc(a.unite||"")})`:""}. Sa quantité est reportée sur l'article choisi, convertie avec le rapport ci-dessous (ex. canettes vers packs de 24 : 24).`;
+    $("coPAllF").hidden=!canStock(); $("coPAll").checked=true; $("coPN").value="1"; $("coPOk").textContent="Remplacer";
+  } else {
+    $("coPT").textContent="Ajouter un article à la liste";
+    $("coPInfo").textContent="Choisissez un article du stock et la quantité prévue pour l'événement : le stock actuel en sera déduit.";
+    $("coPAllF").hidden=true; $("coPN").value=""; $("coPOk").textContent="Ajouter";
+  }
+  $("coPQ").value=""; $("coPErr").hidden=true; coPickLabel(); renderCoPick(); $("dlgCoP").showModal();
+  const s=$("coPTable").querySelector("tr[data-copick].on"); if(s)s.scrollIntoView({block:"center"}); else $("coPQ").focus();
+}
+function coPickLabel(){
+  const a=S.articles.find(x=>x.id===COP.sel), f=S.articles.find(x=>x.id===COP.from);
+  $("coPNL").textContent=COP.mode==="rep"?`1 ${a&&a.unite||"unité du nouvel article"} = combien de ${f&&f.unite||"unités de l'ancien"} ?`:`Quantité prévue${a&&a.unite?` (${a.unite})`:""}`;
+}
+function renderCoPick(){
+  $("coPCats").innerHTML=coCatChips(COP.cat,"data-copc");
+  const rows=coStockRows(COP.cat,strip($("coPQ").value),coSupplierIndex()).filter(r=>r.a.id!==COP.from);
+  $("coPTable").innerHTML=`<thead><tr><th></th><th>Article</th><th>Catégorie</th><th class="r">En stock</th><th>Fournisseur</th><th>Dans la liste</th></tr></thead><tbody>${rows.map(({a,s,four})=>`<tr data-copick="${esc(a.id)}" class="${COP.sel===a.id?"on":""}" style="cursor:pointer${COP.sel===a.id?";background:var(--accent-soft)":""}"><td><input type="radio" name="coPA" ${COP.sel===a.id?"checked":""} aria-label="${esc(a.nom)}" style="width:auto"></td><td>${esc(a.nom)} <span class="small muted">${esc(a.unite||"")}</span></td><td class="small">${esc(a.categorie||"")}</td><td class="r num">${qfmt(s)}</td><td class="small">${esc(four||"")}</td><td class="small">${CO_LINES.has(a.id)?"oui":""}</td></tr>`).join("")||`<tr><td colspan="6" class="muted">Aucun article : créez-le d'abord dans Stock › Articles.</td></tr>`}</tbody>`;
+}
+$("coPQ").addEventListener("input",renderCoPick);
+$("coStQ").addEventListener("input",renderCoStock);
+$("dlgCoP").addEventListener("click",e=>{
+  let t;
+  if((t=e.target.closest("[data-copc]"))){COP.cat=t.dataset.copc;renderCoPick();return;}
+  if((t=e.target.closest("[data-copick]"))){COP.sel=t.dataset.copick;coPickLabel();renderCoPick();$("coPN").focus();}
+});
+$("fCoP").addEventListener("submit",async e=>{
+  e.preventDefault();
+  const err=$("coPErr"), fail=t=>{err.textContent=t;err.hidden=false;};
+  const a=S.articles.find(x=>x.id===COP.sel); if(!a)return fail("Choisissez un article dans la liste.");
+  const raw=$("coPN").value.trim(), n=round2(parseNum(raw));
+  if(COP.mode==="rep"){
+    const f=S.articles.find(x=>x.id===COP.from)||{nom:"?"}, l=CO_LINES.get(COP.from);
+    if(!(n>0))return fail("Indiquez le rapport de conversion (1 si même format).");
+    const conv=n!==1?` (1 ${a.unite||"unité"} = ${qfmt(n)} ${f.unite||"unités"})`:"";
+    $("dlgCoP").close();
+    if(l&&l.why!=="ref"){ // article ajouté ou sous le seuil : simple échange dans la liste de cet événement
+      await coSave({excl:{[f.id]:true},add:{[a.id]:true},qty:{[a.id]:round2(l.need/n)}},`Courses ${coEv} : « ${f.nom} » remplacé par « ${a.nom} »${conv}`);return;}
+    const r={to:a.id,ratio:n};
+    if(canStock()&&$("coPAll").checked)await coSave({rep:{[f.id]:null}},`Courses : « ${f.nom} » remplacé par « ${a.nom} »${conv} pour tous les événements`,{[f.id]:r});
+    else await coSave({rep:{[f.id]:r}},`Courses ${coEv} : « ${f.nom} » remplacé par « ${a.nom} »${conv}`);
+  } else {
+    $("dlgCoP").close();
+    await coSave(Object.assign({add:{[a.id]:true},excl:{[a.id]:null}},raw!==""?{qty:{[a.id]:n}}:{}),`Courses ${coEv} : « ${a.nom} » ajouté${raw!==""?` (${qfmt(n)} ${a.unite||""})`:""}`);
+  }
+});
+$("coAddBtn").onclick=()=>openCoPick("add");
+$("v-courses").addEventListener("click",async e=>{
+  let t; const nm=id=>(S.articles.find(x=>x.id===id)||{nom:"?"}).nom;
+  if((t=e.target.closest("[data-costc]"))){coStCat=t.dataset.costc;renderCoStock();return;}
+  if((t=e.target.closest("[data-coadd]"))){openCoPick("add",t.dataset.coadd);return;}
+  if((t=e.target.closest("[data-corep]"))){openCoPick("rep",t.dataset.corep);return;}
+  if((t=e.target.closest("[data-codel]"))){const id=t.dataset.codel;coSave({excl:{[id]:true},add:{[id]:null}},`Courses ${coEv} : « ${nm(id)} » retiré de la liste`);return;}
+  if((t=e.target.closest("[data-counex]"))){const id=t.dataset.counex;coSave({excl:{[id]:null}},`Courses ${coEv} : « ${nm(id)} » rétabli`);return;}
+  if((t=e.target.closest("[data-counrep]"))){
+    const id=t.dataset.counrep, glob=!!((P().coursesEq||{})[id]||{}).to;
+    if(glob&&!await ask(`Annuler le remplacement de « ${nm(id)} » pour tous les événements ?`,"Annuler le remplacement"))return;
+    coSave({rep:{[id]:null}},`Courses : remplacement de « ${nm(id)} » annulé`,glob&&canStock()?{[id]:null}:null);return;}
 });
 
 /* ---------- clics de la partie stock et prévisionnel ---------- */
@@ -5479,8 +5603,9 @@ $("nfTest").onclick=async()=>{
 $("jWho").addEventListener("change",renderJournal); $("jAct").addEventListener("change",renderJournal); $("jQ").addEventListener("input",renderJournal);
 
 /* ---------- version de l'application ---------- */
-const APP_VERSION="17.0", APP_DATE="2026-11-26";
+const APP_VERSION="17.1", APP_DATE="2026-11-26";
 const CHANGELOG=[
+  ["17.1","2026-11-26",["Liste de courses : ajouter un article du stock, retirer un article (rétablissable), remplacer un article par un autre du stock avec conversion de format (ex. canettes → packs de 24), pour un événement ou pour tous.","Liste de courses : tableau des articles en stock avec recherche, état, fournisseur et ajout direct à la liste."]],
   ["17.0","2026-11-26",["Liste de courses par fournisseur (onglet Courses de l'événement et du stock) : reprend la consommation de la dernière édition, d'une moyenne ou d'un autre événement, retire le stock actuel et regroupe les achats par fournisseur (Super U, ABD…) avec le coût estimé aux derniers prix payés.","Ajustement de la fréquentation en %, quantités modifiables, articles sous leur seuil ajoutés, copie, partage et impression par fournisseur.","« Enregistrer l'achat » ouvre la réception de stock préremplie pour ce fournisseur : la liste se met à jour après les courses.","Fiche article : fournisseur habituel et multiple d'achat (pack de 24, carton de 6…)."]],
   ["16.0","2026-11-24",["Scanner un ticket ou une facture (photo ou PDF) : montant, date, fournisseur, n° de facture, moyen de paiement et catégorie préremplis ; le document est joint à l'opération.","Les pièces jointes, logos et reçus fiscaux sont envoyés dans le Drive par le script du comité : plus besoin de se connecter à Google."]],
   ["15.0","2026-11-24",["Téléphone : toutes les fenêtres s'ouvrent depuis le bas et se ferment en glissant vers le bas ; boutons Enregistrer toujours visibles.","Listes de choix longues (événement, catégorie, article…) : panneau avec recherche.","Filtres repliés derrière un bouton « Filtres » ; cartes résumées (3 informations), détail au toucher.","Réglages en sections repliables.","Tirer vers le bas pour actualiser ; glisser depuis le bord gauche pour revenir ; « À faire » : glisser vers la gauche pour remettre à demain.","Mode soirée dans chaque événement : convives (HelloAsso + liste Excel) à cocher à l'arrivée, encaissement sur place, caisse, sorties de stock.","Thème clair ou sombre selon le réglage du téléphone, tant qu'aucun choix n'a été fait."]],
