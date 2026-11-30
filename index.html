@@ -935,6 +935,7 @@ tr.dayh td span{float:right}
     <div class="row"><label for="evSel" class="muted evpick">Événement</label><select id="evSel" class="evpick"></select><span id="evStatus"></span></div>
     <p class="story" id="evStory"></p>
     <div class="tiles" id="evTiles"></div>
+    <div id="arEv"></div>
     <div class="two">
       <div class="card"><h2>D'où vient l'argent</h2><div class="hb" id="evRec"></div></div>
       <div class="card"><h2>Où part l'argent</h2><div class="hb" id="evDep"></div></div>
@@ -966,6 +967,7 @@ tr.dayh td span{float:right}
 
   <section class="view" id="v-ecritures">
     <div id="recBanner" class="msg" hidden></div>
+    <div id="arOps"></div>
     <div class="card">
       <div class="row between">
         <div class="row"><input type="search" id="q" placeholder="Rechercher (intitulé, commentaire, catégorie…)" aria-label="Rechercher dans les opérations" style="min-width:260px"><button type="button" id="fToggle">Filtrer</button></div>
@@ -1343,6 +1345,7 @@ tr.dayh td span{float:right}
   <div class="field"><label for="eCom">Commentaire, n° de chèque, lien de la pièce</label><input type="text" id="eCom"></div>
   <div class="field"><label>Pièces jointes (facture, devis, ticket)</label><div class="docbox"><div class="pieces" id="ePieces"></div><div class="row"><button type="button" class="mini" id="eAddPiece">+ Joindre une pièce</button></div></div></div>
   <label class="small"><input type="checkbox" id="ePt"> Opération vérifiée (vue sur le relevé bancaire)</label>
+  <label class="small"><input type="checkbox" id="eAR"> Pas encore payée : dépense à régler, hors du cahier jusqu'au paiement</label>
   <label class="small" id="eFraisL"><input type="checkbox" id="eFrais" checked> Ajouter aussi les frais de virement (<span id="eFraisM"></span>)</label>
   <div id="eErr" class="msg err" hidden></div>
   <div class="row between">
@@ -1693,6 +1696,21 @@ tr.dayh td span{float:right}
   <div class="row between"><button type="button" class="danger" id="lDel">Supprimer</button><div class="row"><button type="button" data-close>Annuler</button><button type="submit" class="primary">Enregistrer</button></div></div>
 </form></dialog>
 
+<!-- paiement d'une dépense à régler -->
+<dialog id="dlgAPay"><form id="fAPay">
+  <h2>Dépense payée</h2>
+  <p class="small muted" style="margin:0" id="apyInfo"></p>
+  <div class="grid2">
+    <div class="field"><label for="apyDate">Date du paiement</label><input type="date" id="apyDate" required></div>
+    <div class="field"><label for="apyAmt">Montant payé (€)</label><input type="text" inputmode="decimal" id="apyAmt" required></div>
+    <div class="field"><label for="apyAcc">Compte</label><select id="apyAcc"><option value="CC">Compte courant</option><option value="LA">Livret A</option></select></div>
+    <div class="field"><label for="apyType">Paiement</label><select id="apyType"></select></div>
+  </div>
+  <div class="field"><label for="apyDes">Intitulé dans le cahier</label><input type="text" id="apyDes"></div>
+  <div id="apyErr" class="msg err" hidden></div>
+  <div class="row" style="justify-content:flex-end"><button type="button" data-close>Annuler</button><button type="submit" class="primary">Enregistrer le paiement</button></div>
+</form></dialog>
+
 <!-- liste de courses : ajouter ou remplacer un article -->
 <dialog id="dlgCoP" class="wide"><form id="fCoP">
   <h2 id="coPT">Ajouter un article</h2>
@@ -1751,10 +1769,13 @@ tr.dayh td span{float:right}
   <div class="row"><div class="chips" id="sCats"></div><input type="search" id="sQ" placeholder="Filtrer les articles" aria-label="Filtrer les articles"></div>
   <div class="scroll" style="max-height:46vh;overflow-y:auto"><table id="sTable"></table></div>
   <div id="sCahier" hidden>
-    <label class="small"><input type="checkbox" id="sEcr" checked> Créer aussi la dépense dans le cahier (une opération par poste : boissons, courses…)</label>
+    <div class="field"><label for="sEcr">Côté argent</label><select id="sEcr">
+      <option value="aregler">Dépense à régler : pas encore payée, elle n'entre pas dans le cahier</option>
+      <option value="payee">Dépense déjà payée : crée l'opération dans le cahier</option>
+      <option value="non">Rien côté argent (don, stock déjà payé, facture saisie à part)</option></select></div>
     <div class="grid5">
-      <div class="field"><label for="sAcc">Compte</label><select id="sAcc"><option value="CC">Compte courant</option><option value="LA">Livret A</option></select></div>
-      <div class="field"><label for="sType">Paiement</label><select id="sType"></select></div>
+      <div class="field sPayF"><label for="sAcc">Compte</label><select id="sAcc"><option value="CC">Compte courant</option><option value="LA">Livret A</option></select></div>
+      <div class="field sPayF"><label for="sType">Paiement</label><select id="sType"></select></div>
       <div class="field"><label for="sDes">Intitulé</label><input type="text" id="sDes" placeholder="ex. ABD - Facture 2600123"></div>
     </div>
   </div>
@@ -1951,13 +1972,18 @@ function build(ecr){
 /* ================= stockage : Firebase ou démonstration ================= */
 // Toutes les opérations en base passent par commit(ops, journal) : une liste d'opérations
 // {t:"set"|"update"|"merge"|"delete", col, id, data} appliquées par lots, plus les lignes du journal.
-const S={ready:false,user:null,role:null,droits:null,me:null,connexions:[],publicCfg:{},ecr:[],budgets:[],journal:[],membres:[],demandes:[],evenements:[],caisses:[],annonceurs:[],paramsList:[],params:{},pending:0,previsions:[],articles:[],mouvements:[],documents:[]};
+const S={aregler:[],ready:false,user:null,role:null,droits:null,me:null,connexions:[],publicCfg:{},ecr:[],budgets:[],journal:[],membres:[],demandes:[],evenements:[],caisses:[],annonceurs:[],paramsList:[],params:{},pending:0,previsions:[],articles:[],mouvements:[],documents:[]};
 let onData=()=>{};
 const slug=s=>strip(s).replace(/[^a-z0-9]+/g,"-").replace(/^-|-$/g,"")||"sans-nom";
 const resume=e=>`${fdate(e.date)} · ${e.compte==="LA"?"Livret A":"Compte courant"} · ${e.evenement} · ${e.designation} · ${(+e.recette||0)>0?"+"+fm(+e.recette):"−"+fm(+e.depense||0)}`;
 const P=()=>Object.assign({fraisVirement:0.3,seuilTreso:2000,margeCible:65,recurrentes:[]},S.params);
 const KEYS={ecritures:"ecr",budgets:"budgets",evenements:"evenements",caisses:"caisses",annonceurs:"annonceurs",parametres:"paramsList",journal:"journal",membres:"membres",demandes:"demandes",previsions:"previsions",articles:"articles",mouvements:"mouvements",documents:"documents"};
-const afterData=()=>{S.params=S.paramsList.find(x=>x.id==="general")||{};};
+const isAR=e=>e&&e.statut==="aregler";
+const afterData=()=>{
+  S.params=S.paramsList.find(x=>x.id==="general")||{};
+  // dépenses « à régler » : enregistrées mais pas encore payées, elles restent hors du cahier (opérations, soldes, bilans, exports)
+  if(S.ecr!==S._ecrSeen){const all=S.ecr||[];S.aregler=all.filter(isAR);S.ecr=all.filter(e=>!isAR(e));S._ecrSeen=S.ecr;}
+};
 const asList=j=>Array.isArray(j)?j:j?[j]:[];
 
 function firebaseStore(){
@@ -2263,7 +2289,7 @@ function renderEvent(){
   const sel=$("evSel");
   sel.innerHTML=[...M.events].reverse().map(e=>`<option value="${esc(e.name)}">${esc(e.name)}</option>`).join("");
   if(!curEv||!M.events.some(e=>e.name===curEv)){const c=M.events.filter(e=>!e.upcoming);curEv=(c[c.length-1]||M.events[0]||{}).name;}
-  const e=M.events.find(x=>x.name===curEv);
+  const e=M.events.find(x=>x.name===curEv); renderAR($("arEv"),curEv||"__none");
   if(!e){["evTiles","evRec","evDep","evPay","evSubs","evRatios","evLines","evStatus","evStory"].forEach(i=>$(i).innerHTML="");$("caisseCard").hidden=true;return;}
   sel.value=curEv;
   const bg=S.budgets.find(b=>eventKey(b.evenement).parent===e.name);
@@ -2316,6 +2342,7 @@ function renderEditions(){
 const groupOf=l=>l.kind==="event"?l.parent:l.kind==="interne"?"(Mouvements internes)":"(Hors événements)";
 function fillSelect(sel,first,values){const cur=sel.value;sel.innerHTML=`<option value="">${first}</option>`+values.map(n=>`<option>${esc(n)}</option>`).join("");if(values.includes(cur))sel.value=cur;}
 function renderLines(){
+  renderAR($("arOps"),"");
   fillSelect($("fEv"),"Tous les événements",[...new Set(M.lines.map(groupOf))].sort());
   fillSelect($("fCat"),"Toutes les catégories",[...new Set(M.lines.map(l=>l.cat))].sort());
   const q=strip($("q").value), acc=$("fAcc").value, ev=$("fEv").value, cat=$("fCat").value, pt=$("fPt").value, du=$("fDu").value, au=$("fAu").value;
@@ -2837,7 +2864,7 @@ function renderFiche(name,tab){
   $("subnav").innerHTML=FICHE_TABS.map(([k,l])=>`<a href="${ficheHash(name,k)}" class="${k===tab?"on":""}">${esc(l)}</a>`).join("");
   $("empty").hidden=true;
   if(tab==="apercu"||tab==="ops"){
-    if(!e){showView("none");$("ficheEmpty").hidden=false;$("ficheEmpty").innerHTML=`<h3>Aucune opération pour l'instant</h3><p class="muted" style="margin:0">Commencez par le budget de l'événement, puis saisissez les opérations avec « + Nouveau ».</p><div class="row"><a class="btn primary" href="${ficheHash(name,"budget")}">Préparer le budget</a>${canWrite()?`<button type="button" data-fond="${esc(name)}">Préparer le fond de caisse</button>`:""}</div>`;return;}
+    if(!e){showView("none");$("ficheEmpty").hidden=false;$("ficheEmpty").innerHTML=`<h3>Aucune opération pour l'instant</h3><p class="muted" style="margin:0">Commencez par le budget de l'événement, puis saisissez les opérations avec « + Nouveau ».</p><div class="row"><a class="btn primary" href="${ficheHash(name,"budget")}">Préparer le budget</a>${canWrite()?`<button type="button" data-fond="${esc(name)}">Préparer le fond de caisse</button>`:""}</div><div id="arFiche" style="text-align:left"></div>`;renderAR($("arFiche"),name);return;}
     showView("evenement"); renderEvent();
   } else if(tab==="caisse"){showView("evenement"); renderCaisse({name});}
   else if(tab==="budget"){showView("previsionnel"); renderPrev();}
@@ -2885,7 +2912,7 @@ function eAuto(){
   $("eFraisM").textContent=fm(fr);
 }
 function openEcriture(id,preset){
-  editing=id?S.ecr.find(e=>e.id===id):null;
+  editing=id?(S.ecr.find(e=>e.id===id)||S.aregler.find(e=>e.id===id)):null;
   if(id&&!editing)return;
   const e=editing||Object.assign({compte:"CC",date:today(),evenement:"",designation:"",recette:0,depense:0,type:"Virement",commentaire:"",pointe:false,poste:""},preset||{});
   eTouched=new Set(editing?["type","poste","sens"]:[]);
@@ -2897,7 +2924,7 @@ function openEcriture(id,preset){
   const amt=rec?+e.recette:+e.depense||0; $("eAmt").value=amt?amt.toFixed(2).replace(".",","):"";
   $("eType").innerHTML=typeOptions(e.type||"Virement");
   $("ePoste").innerHTML=posteOptions("",e.poste||"");
-  $("eCom").value=e.commentaire||""; $("ePt").checked=!!e.pointe; $("eFrais").checked=true;
+  $("eCom").value=e.commentaire||""; $("ePt").checked=!!e.pointe; $("eAR").checked=isAR(e); $("eFrais").checked=true;
   ePieces=JSON.parse(JSON.stringify(e.pieces||[]));if($("ePieces"))renderEPieces();
   $("eDel").hidden=$("eDup").hidden=!editing; $("eNext").hidden=!!editing; $("eErr").hidden=true;
   const seen=new Set(), des=[];
@@ -2925,7 +2952,7 @@ async function saveE(next){
   if(!$("eDes").value.trim())return fail("Saisissez un intitulé.");
   if(!(amt>0))return fail("Le montant doit être un nombre positif, par exemple 125,50.");
   const rec=$("eRec").checked;
-  const data={compte:$("eAcc").value,date:$("eDate").value||null,evenement:evt,designation:$("eDes").value.trim(),recette:rec?amt:0,depense:rec?0:amt,type:$("eType").value,commentaire:$("eCom").value.trim(),pointe:$("ePt").checked,poste:$("ePoste").value,pieces:ePieces.slice()};
+  const data={compte:$("eAcc").value,date:$("eDate").value||null,evenement:evt,designation:$("eDes").value.trim(),recette:rec?amt:0,depense:rec?0:amt,type:$("eType").value,commentaire:$("eCom").value.trim(),pointe:$("ePt").checked&&!$("eAR").checked,poste:$("ePoste").value,pieces:ePieces.slice(),statut:$("eAR").checked?"aregler":""};
   const ops=[], jr=[];
   if(editing){ops.push({t:"update",col:"ecritures",id:editing.id,data});jr.push({action:"Modification",texte:resume(editing)+"  →  "+resume(data)});}
   else{
@@ -2935,7 +2962,7 @@ async function saveE(next){
       ops.push(opNewEcr(f,1));jr.push({action:"Création",texte:resume(f)});
     }
   }
-  const ok=await run(store.commit(ops,jr),editing?"Opération modifiée.":ops.length>1?"Opération et frais de virement enregistrés.":"Opération enregistrée.");
+  const ok=await run(store.commit(ops,jr),data.statut?(editing&&!isAR(editing)?"Opération sortie du cahier : elle est dans « À régler ».":"Dépense à régler enregistrée (hors cahier)."):editing&&isAR(editing)?"Dépense payée : elle entre dans le cahier.":editing?"Opération modifiée.":ops.length>1?"Opération et frais de virement enregistrés.":"Opération enregistrée.");
   if(!ok)return;
   if(next)openEcriture(null,{compte:data.compte,date:data.date,evenement:data.evenement,type:data.type});
   else $("dlgE").close();
@@ -3142,6 +3169,64 @@ $("fG").addEventListener("submit",async ev=>{
   const last={}; GEN.forEach(x=>{if(!last[x.r.id]||x.ym>last[x.r.id])last[x.r.id]=x.ym;});
   ops.push({t:"merge",col:"parametres",id:"general",data:{recurrentes:(P().recurrentes||[]).map(r=>last[r.id]?Object.assign({},r,{derniere:last[r.id]}):r)}});
   if(await run(store.commit(ops,{action:"Création",texte:`${chosen.length} opérations régulières créées${GEN.length>chosen.length?`, ${GEN.length-chosen.length} ignorées`:""}`}),`${chosen.length} opération(s) régulière(s) créée(s).`))$("dlgG").close();
+});
+
+/* ================= v18 : dépenses à régler (hors cahier jusqu'au paiement) ================= */
+// Une réception de stock « à régler » crée une ligne par poste, liées par un même lot : elles se paient ensemble (un ticket = un paiement).
+let arPaying=null;
+const arAmt=e=>(+e.depense||0)-(+e.recette||0);
+function arLots(ev){
+  const m=new Map();
+  for(const e of S.aregler.filter(e=>!ev||e.evenement===ev)){const k=e.lot||e.id;if(!m.has(k))m.set(k,[]);m.get(k).push(e);}
+  return [...m.values()].map(items=>{items.sort((a,b)=>arAmt(b)-arAmt(a));const f=items[0];return {key:f.lot||f.id,items,first:f,tot:round2(sumOf(items,arAmt)),
+    label:items.length>1?f.designation.replace(/ – [^–]+$/,""):f.designation};}).sort((a,b)=>String(a.first.date||"").localeCompare(String(b.first.date||"")));
+}
+function arMatch(L){ // opération du cahier qui ressemble au paiement (ex. ligne importée du relevé) : même montant total, dans les 60 jours
+  const amt=L.tot, d0=L.first.date||"", lim=d=>{const t=Date.parse(d0);return isNaN(t)?"":new Date(t+d*864e5).toISOString().slice(0,10);};
+  const lo=lim(-3), hi=lim(60);
+  return S.ecr.filter(x=>Math.abs(((+x.depense||0)-(+x.recette||0))-amt)<0.005&&(!lo||!x.date||(x.date>=lo&&x.date<=hi)))
+    .sort((a,b)=>(b.evenement===L.first.evenement)-(a.evenement===L.first.evenement)||String(a.date||"").localeCompare(String(b.date||"")))[0]||null;
+}
+function renderAR(el,ev){
+  if(!el)return;
+  const lots=arLots(ev);
+  if(!lots.length){el.innerHTML="";return;}
+  const w=canWrite(), tot=sumOf(lots,L=>L.tot);
+  el.innerHTML=`<div class="card"><div class="row between"><h2>À régler <span class="small muted">· ${lots.length} dépense(s) pas encore payée(s) · ${fm(tot)}</span></h2></div>
+    <p class="small muted" style="margin:0">Ces montants ne sont ni dans le cahier ni dans les soldes. Une fois payé, cliquez sur « Payée » : la dépense entre dans le cahier à la date du paiement.${w?" Si le paiement est déjà arrivé par l'import du relevé, « C'est celle-ci » remplace la ligne du relevé par le détail par poste, sans compter deux fois.":""}</p>
+    <div class="scroll"><table><thead><tr><th>Date</th>${ev?"":"<th>Événement</th>"}<th>Intitulé</th><th class="r">Montant</th><th></th></tr></thead><tbody>${lots.map(L=>{const m=w?arMatch(L):null, e=L.first;return `<tr>
+      <td class="num small">${fdate(e.date)}</td>${ev?"":`<td class="small">${esc(e.evenement||"")}</td>`}
+      <td>${esc(L.label)}${L.items.length>1?`<div class="small muted">${L.items.map(x=>`${esc(x.poste||"Divers")} ${fm(arAmt(x))}`).join(" · ")}</div>`:e.commentaire?`<div class="small muted">${esc(e.commentaire.slice(0,160))}</div>`:""}${m?`<div class="small">Paiement trouvé dans le cahier : ${fdate(m.date)} · ${esc(m.designation||"")} <button type="button" class="mini" data-armatch="${esc(L.key)}" data-arop="${esc(m.id)}">C'est celle-ci</button></div>`:""}</td>
+      <td class="r num"><b>${fm(Math.abs(L.tot))}</b></td>
+      <td style="white-space:nowrap">${w?`<button type="button" class="mini primary" data-arpay="${esc(L.key)}">Payée</button>${L.items.map((x,i)=>`<button type="button" class="mini" data-aredit="${esc(x.id)}" title="Modifier ${esc(x.poste||x.designation)}">${L.items.length>1?"Modifier "+(i+1):"Modifier"}</button>`).join("")}`:""}</td></tr>`;}).join("")}</tbody></table></div></div>`;
+}
+function openArPay(key){
+  const L=arLots("").find(x=>x.key===key); if(!L)return; arPaying=L; const e=L.first;
+  $("apyInfo").textContent=`${e.evenement} · ${L.label}${L.items.length>1?` (${L.items.length} postes)`:""}`;
+  $("apyDate").value=today(); $("apyAcc").value=e.compte==="LA"?"LA":"CC"; $("apyType").innerHTML=typeOptions(e.type||"CB");
+  $("apyAmt").value=dec(Math.abs(L.tot)); $("apyDes").value=L.label; $("apyErr").hidden=true; $("dlgAPay").showModal();
+}
+$("fAPay").addEventListener("submit",async ev=>{
+  ev.preventDefault(); const L=arPaying; if(!L)return;
+  const amt=round2(parseNum($("apyAmt").value)); if(!(amt>0)){$("apyErr").textContent="Le montant doit être positif.";$("apyErr").hidden=false;return;}
+  const diff=round2(amt-Math.abs(L.tot)), des=$("apyDes").value.trim()||L.label, base={statut:"",date:$("apyDate").value||today(),compte:$("apyAcc").value,type:$("apyType").value,pointe:false};
+  const ops=L.items.map((x,i)=>{const v=round2(Math.abs(arAmt(x))+(i===0?diff:0)), rec=(+x.recette||0)>0;
+    return {t:"update",col:"ecritures",id:x.id,data:Object.assign({},base,{designation:L.items.length>1?`${des} – ${x.poste||"Divers"}`:des,recette:rec?v:0,depense:rec?0:v})};});
+  if(ops.some(o=>(o.data.recette||o.data.depense)<0)){$("apyErr").textContent="Montant trop faible par rapport au détail : corrigez les lignes avec « Modifier ».";$("apyErr").hidden=false;return;}
+  if(await run(store.commit(ops,{action:"Paiement",texte:`Payée le ${fdate(base.date)} : ${L.first.evenement} · ${des} · ${fm(amt)}${diff?` (écart ${fm(diff)} avec le montant prévu)`:""}`}),`Payée : ${fm(amt)} entre dans le cahier.`))$("dlgAPay").close();
+});
+document.addEventListener("click",async ev=>{
+  const t=ev.target.closest("[data-arpay],[data-aredit],[data-armatch]"); if(!t)return;
+  if(t.dataset.arpay){openArPay(t.dataset.arpay);return;}
+  if(t.dataset.aredit){openEcriture(t.dataset.aredit);return;}
+  const L=arLots("").find(x=>x.key===t.dataset.armatch), o=S.ecr.find(x=>x.id===t.dataset.arop); if(!L||!o)return;
+  const one=L.items.length===1;
+  if(!await ask(`Le paiement de « ${L.label} » (${fm(Math.abs(L.tot))}) est déjà dans le cahier :\n${resume(o)}\n\n${one?"La dépense reprend la date, le compte, le moyen de paiement et la vérification de cette ligne, qui est remplacée.":`Cette ligne est remplacée par le détail par poste (${L.items.map(x=>x.poste||"Divers").join(", ")}), avec la même date, le même compte, le même moyen de paiement et la même vérification.`}`,"C'est celle-ci"))return;
+  const keep={statut:"",date:o.date||L.first.date,compte:o.compte||"CC",type:o.type||"",pointe:!!o.pointe};
+  if(o.releveRef)keep.releveRef=o.releveRef;
+  const ops=L.items.map(x=>({t:"update",col:"ecritures",id:x.id,data:Object.assign({},keep,o.commentaire?{commentaire:(String(x.commentaire||"")+" · "+o.commentaire).slice(0,400)}:{})}));
+  ops.push({t:"delete",col:"ecritures",id:o.id});
+  await run(store.commit(ops,{action:"Paiement",texte:`« ${L.label} » rapprochée du paiement ${resume(o)}`}),"Rapproché : le paiement n'est compté qu'une fois, avec le détail par poste.");
 });
 
 /* ================= caisse d'un événement ================= */
@@ -3985,10 +4070,12 @@ function renderMvtTable(){
 function openMvt(mode,opt){
   opt=opt||{}; SM={qty:Object.assign({},opt.qty||{}),pu:Object.assign({},opt.pu||{}),cat:opt.only?"only":"all",only:opt.only||null};
   $("sMode").value=mode; $("sDate").value=today(); setEv($("sEvt"),opt.evt||"",today()); $("sNote").value=opt.note||""; $("sQ").value=opt.q||"";
-  $("sType").innerHTML=typeOptions("Virement"); $("sAcc").value="CC"; $("sDes").value=opt.des||""; $("sEcr").checked=true; $("sErr").hidden=true;
+  $("sType").innerHTML=typeOptions("Virement"); $("sAcc").value="CC"; $("sDes").value=opt.des||""; $("sEcr").value="aregler"; sEcrUI(); $("sErr").hidden=true;
   sModeUI(); renderMvtTable(); $("dlgS").showModal();
 }
 $("sMode").addEventListener("change",()=>{sModeUI();renderMvtTable();});
+function sEcrUI(){const v=$("sEcr").value;document.querySelectorAll("#sCahier .sPayF").forEach(x=>x.hidden=v!=="payee");$("sDes").closest(".field").hidden=v==="non";}
+$("sEcr").addEventListener("change",sEcrUI);
 $("sQ").addEventListener("input",renderMvtTable);
 $("sTable").addEventListener("input",e=>{const t=e.target;if(t.dataset.sq){SM.qty[t.dataset.sq]=t.value;sRowUpdate(t.dataset.sq);sSum();}if(t.dataset.spu){SM.pu[t.dataset.spu]=t.value;sRowUpdate(t.dataset.spu);sSum();}});
 $("fS").addEventListener("submit",async ev=>{
@@ -3998,18 +4085,18 @@ $("fS").addEventListener("submit",async ev=>{
   const items=S.articles.filter(a=>String(SM.qty[a.id]==null?"":SM.qty[a.id]).trim()!=="").map(a=>({a,q:round2(parseNum(SM.qty[a.id])),pu:m==="entree"&&SM.pu[a.id]!=null&&String(SM.pu[a.id]).trim()!==""?round2(parseNum(SM.pu[a.id])):round2(+a.prixAchat||0)})).filter(x=>m==="inventaire"?x.q>=0:x.q>0);
   if(!items.length)return fail("Saisissez au moins une quantité.");
   if((m==="sortie"||m==="retour")&&!evt)return fail("Choisissez l'événement.");
-  const mkEcr=m==="entree"&&canWrite()&&$("sEcr").checked;
-  if(mkEcr&&!evt)return fail("Pour créer la dépense dans le cahier, choisissez l'événement auquel elle se rattache, ou décochez la case.");
+  const ecrMode=$("sEcr").value, mkEcr=m==="entree"&&canWrite()&&ecrMode!=="non", ar=ecrMode==="aregler";
+  if(mkEcr&&!evt)return fail(`Pour enregistrer la dépense${ar?" à régler":""}, choisissez l'événement auquel elle se rattache, ou choisissez « Rien côté argent ».`);
   const ops=items.map((x,i)=>({t:"set",col:"mouvements",id:store.newId("mouvements"),data:{date,type:m,article:x.a.id,articleNom:x.a.nom,qte:x.q,pu:x.pu,evenement:m==="inventaire"?"":evt,note,fournisseur:m==="entree"||m==="retfour"?note:"",ecart:m==="inventaire"?round2(x.q-st.get(x.a.id).qty):null,ordre:Date.now()+i,par:S.user.nom}}));
   if(m==="entree")items.filter(x=>x.pu>0&&Math.abs(x.pu-(+x.a.prixAchat||0))>0.0001).forEach(x=>ops.push({t:"update",col:"articles",id:x.a.id,data:{prixAchat:x.pu}}));
   const jr=[{action:"Stock",texte:`${MODE_LBL[m]} du ${fdate(date)}${evt?" · "+evt:""}${note?" · "+note:""} : `+items.slice(0,15).map(x=>`${x.a.nom} ${qfmt(x.q)}`).join(", ")+(items.length>15?"…":"")}];
   if(mkEcr){
     const groups=new Map(); items.forEach(x=>{const p=CAT_POSTE[x.a.categorie]||"Divers";if(!groups.has(p))groups.set(p,[]);groups.get(p).push(x);});
-    let i=0;
+    let i=0; const lot=ar?store.newId("ecritures"):"";
     for(const [poste,xs] of groups){
       const tot=round2(sumOf(xs,x=>x.q*x.pu)); if(!(tot>0))continue;
-      const d={compte:$("sAcc").value,date,evenement:evt,designation:($("sDes").value.trim()||("Achat "+(note||"stock")))+(groups.size>1?" – "+poste:""),recette:0,depense:tot,type:$("sType").value,commentaire:("Réception de stock : "+xs.map(x=>`${x.a.nom} ${qfmt(x.q)}`).join(", ")).slice(0,240),pointe:false,poste};
-      ops.push(opNewEcr(d,i++)); jr.push({action:"Création",texte:resume(d)});
+      const d={compte:$("sAcc").value,date,evenement:evt,designation:($("sDes").value.trim()||("Achat "+(note||"stock")))+(groups.size>1?" – "+poste:""),recette:0,depense:tot,type:ar?"":$("sType").value,commentaire:("Réception de stock : "+xs.map(x=>`${x.a.nom} ${qfmt(x.q)}`).join(", ")).slice(0,240),pointe:false,poste,statut:ar?"aregler":"",fournisseur:note,lot};
+      ops.push(opNewEcr(d,i++)); jr.push({action:"Création",texte:(ar?"À régler : ":"")+resume(d)});
     }
   }
   if(await run(store.commit(ops,jr),`${MODE_LBL[m]} enregistrée : ${items.length} article(s).`))$("dlgS").close();
@@ -5611,8 +5698,9 @@ $("nfTest").onclick=async()=>{
 $("jWho").addEventListener("change",renderJournal); $("jAct").addEventListener("change",renderJournal); $("jQ").addEventListener("input",renderJournal);
 
 /* ---------- version de l'application ---------- */
-const APP_VERSION="17.2", APP_DATE="2026-11-26";
+const APP_VERSION="18.0", APP_DATE="2026-11-30";
 const CHANGELOG=[
+  ["18.0","2026-11-30",["Dépenses « à régler » : une réception de stock crée par défaut une dépense à régler, qui n'entre ni dans les opérations, ni dans les soldes, ni dans les bilans tant qu'elle n'est pas payée.","Bloc « À régler » dans Opérations et dans la vue d'ensemble de l'événement : bouton « Payée » (date, compte, moyen de paiement, montant réel) et « C'est celle-ci » quand le paiement est déjà arrivé par l'import du relevé.","Réception de stock : choix « à régler », « déjà payée » ou « rien côté argent ».","Fiche opération : case « Pas encore payée » pour sortir une opération du cahier."]],
   ["17.2","2026-11-26",["Filtre « En stock » / « Épuisés » : onglet Articles du stock, tableau des articles en stock et choix d'un article dans la liste de courses (le tableau des articles en stock de la liste de courses n'affiche par défaut que les articles disponibles)."]],
   ["17.1","2026-11-26",["Liste de courses : ajouter un article du stock, retirer un article (rétablissable), remplacer un article par un autre du stock avec conversion de format (ex. canettes → packs de 24), pour un événement ou pour tous.","Liste de courses : tableau des articles en stock avec recherche, état, fournisseur et ajout direct à la liste."]],
   ["17.0","2026-11-26",["Liste de courses par fournisseur (onglet Courses de l'événement et du stock) : reprend la consommation de la dernière édition, d'une moyenne ou d'un autre événement, retire le stock actuel et regroupe les achats par fournisseur (Super U, ABD…) avec le coût estimé aux derniers prix payés.","Ajustement de la fréquentation en %, quantités modifiables, articles sous leur seuil ajoutés, copie, partage et impression par fournisseur.","« Enregistrer l'achat » ouvre la réception de stock préremplie pour ce fournisseur : la liste se met à jour après les courses.","Fiche article : fournisseur habituel et multiple d'achat (pack de 24, carton de 6…)."]],
