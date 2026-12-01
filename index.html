@@ -1769,6 +1769,7 @@ tr.dayh td span{float:right}
   </div>
   <div class="row"><div class="chips" id="sCats"></div><input type="search" id="sQ" placeholder="Filtrer les articles" aria-label="Filtrer les articles"></div>
   <div class="scroll" style="max-height:46vh;overflow-y:auto"><table id="sTable"></table></div>
+  <div id="sTicket" class="docbox" hidden></div>
   <div id="sCahier" hidden>
     <div class="field"><label for="sEcr">Côté argent</label><select id="sEcr">
       <option value="aregler">Dépense à régler : pas encore payée, elle n'entre pas dans le cahier</option>
@@ -2928,7 +2929,7 @@ function openEcriture(id,preset){
   $("eType").innerHTML=typeOptions(e.type||"Virement");
   $("ePoste").innerHTML=posteOptions("",e.poste||"");
   $("eCom").value=e.commentaire||""; $("ePt").checked=!!e.pointe; $("eAR").checked=isAR(e); $("eFrais").checked=true;
-  ePieces=JSON.parse(JSON.stringify(e.pieces||[]));if($("ePieces"))renderEPieces(); eStockUI();
+  ePieces=JSON.parse(JSON.stringify(e.pieces||[]));if($("ePieces"))renderEPieces(); eTicket=editing&&editing.ticketLignes&&editing.ticketLignes.length?editing.ticketLignes:null; eStockUI();
   $("eDel").hidden=$("eDup").hidden=!editing; $("eNext").hidden=!!editing; $("eErr").hidden=true;
   const seen=new Set(), des=[];
   for(const x of S.ecr.slice().sort((a,b)=>String(b.date||"").localeCompare(String(a.date||"")))){const k=strip(x.designation);if(k&&!seen.has(k)){seen.add(k);des.push(x.designation);}if(des.length>=400)break;}
@@ -2956,6 +2957,7 @@ async function saveE(next){
   if(!(amt>0))return fail("Le montant doit être un nombre positif, par exemple 125,50.");
   const rec=$("eRec").checked;
   const data={compte:$("eAcc").value,date:$("eDate").value||null,evenement:evt,designation:$("eDes").value.trim(),recette:rec?amt:0,depense:rec?0:amt,type:$("eType").value,commentaire:$("eCom").value.trim(),pointe:$("ePt").checked&&!$("eAR").checked,poste:$("ePoste").value,pieces:ePieces.slice(),statut:$("eAR").checked?"aregler":""};
+  if(eTicket&&!rec)data.ticketLignes=eTicket.map(l=>({label:l.label,q:l.q,pu:l.pu}));
   const ops=[], jr=[];
   if(editing){ops.push({t:"update",col:"ecritures",id:editing.id,data});jr.push({action:"Modification",texte:resume(editing)+"  →  "+resume(data)});}
   else{
@@ -2967,8 +2969,11 @@ async function saveE(next){
   }
   const ok=await run(store.commit(ops,jr),data.statut?(editing&&!isAR(editing)?"Opération sortie du cahier : elle est dans « À régler ».":"Dépense à régler enregistrée (hors cahier)."):editing&&isAR(editing)?"Dépense payée : elle entre dans le cahier.":editing?"Opération modifiée.":ops.length>1?"Opération et frais de virement enregistrés.":"Opération enregistrée.");
   if(!ok)return;
+  const opId=editing?editing.id:ops[0].id, toStock=!next&&!rec&&data.ticketLignes&&canStock()&&!S.mouvements.some(x=>x.ecriture===opId);
   if(next)openEcriture(null,{compte:data.compte,date:data.date,evenement:data.evenement,type:data.type});
   else $("dlgE").close();
+  if(toStock){openMvt("entree",{evt:eventKey(data.evenement).parent,date:data.date,note:coGuessSupplier(data.designation),lien:opId,ticket:data.ticketLignes});flash("Articles du ticket : vérifiez les associations puis enregistrez (ou Annuler pour ne rien entrer en stock).");}
+  eTicket=null;
 }
 $("fE").addEventListener("submit",ev=>{ev.preventDefault();saveE(false);});
 $("eNext").onclick=()=>{if($("fE").reportValidity())saveE(true);};
@@ -2986,6 +2991,66 @@ $("eDel").onclick=async()=>{
       flashUndo("Opération supprimée.",()=>run(store.commit([{t:"set",col:"ecritures",id:e.id,data}],{action:"Création",texte:"Suppression annulée : "+resume(e)}),"Opération rétablie."));
     }
 };
+/* ================= v18.3 : lignes d'articles lues sur le ticket ================= */
+let eTicket=null, TK=null;
+function parseTicketLines(txt){
+  const L=String(txt||"").replace(/\r/g,"").split("\n").map(l=>l.replace(/\s+/g," ").trim()).filter(Boolean);
+  const STOP=/total|sous.?total|carte|\bcb\b|esp[eè]ce|rendu|tva|\bht\b|\bttc\b|remise|fid[eé]lit|avantage|a payer|à payer|montant|solde|ticket|caisse|merci|siret|t[eé]l[eé]?phone|bon d.?achat|cagnotte|\bpoints?\b|nombre d|nb art|vente|paiement|contactless|sans contact|euros?\b|transaction|auto|banque|^date|^heure/i;
+  const n=s=>parseFloat(String(s).replace(",","."));
+  const out=[]; let last=null;
+  for(const l of L){
+    let m=l.match(/^(\d+(?:[,.]\d+)?)\s*(?:kg\s*)?[xX*×]\s*(\d+[,.]\d{2})\s*(?:€|eur)?(?:\/kg)?(?:\s+(\d+[,.]\d{2}))?/i); // « 2 x 1,93 »
+    if(m&&last){last.q=n(m[1]);last.pu=n(m[2]);continue;}
+    m=l.match(/^(.*?[A-Za-zÀ-ÿ]{2}.*?)\s+(-?\d+[,.]\d{2})\s*(?:€|eur)?(?:\s+[A-Z0-9]{1,2})?$/i);
+    if(m&&!STOP.test(m[1])){
+      let lab=m[1].trim(), q=1, pu=n(m[2]);
+      const k=lab.match(/^(.*?)\s+(\d+(?:[,.]\d+)?)\s*[xX*×]\s*(\d+[,.]\d{2})\s*(?:€)?$/); // « COCA 2 x 1,93   3,86 »
+      if(k){lab=k[1].trim();q=n(k[2]);pu=n(k[3]);}
+      const k2=lab.match(/^(\d{1,3})\s*[xX*×]\s+(.*)$/); if(k2&&!k){q=n(k2[1]);lab=k2[2];pu=round2(pu/q);}
+      if(pu>0&&lab.replace(/[^A-Za-zÀ-ÿ]/g,"").length>=3){last={label:lab.slice(0,80),q,pu};out.push(last);}else last=null;
+      continue;
+    }
+  }
+  return out.slice(0,80);
+}
+const TK_NUM={un:1,une:1,deux:2,trois:3,quatre:4,cinq:5,six:6,sept:7,huit:8,neuf:9,dix:10,douze:12};
+const tkNorm=s=>strip(s).replace(/(\d)[,.](\d)/g,"$1.$2").replace(/[^a-z0-9. ]/g," ").replace(/(\d)\s+(l|cl|ml|g|kg)\b/g,"$1$2").replace(/\s+/g," ").trim().split(" ").map(t=>TK_NUM[t]!=null?String(TK_NUM[t]):t).join(" ");
+const tkToks=s=>tkNorm(s).split(" ").filter(t=>t.length>=2||/\d/.test(t)).filter(t=>!/^(de|du|la|le|les|et|en|x)$/.test(t));
+function tkVol(t){const m=t.match(/^(\d+(?:\.\d+)?)(l|cl|ml|kg|g)?$/);if(!m)return null;const v=+m[1],u=m[2]||"";return u==="cl"?v/100:u==="ml"?v/1000:u==="g"?v/1000:v;}
+function tkMatch(label){
+  const map=P().ticketMap||{}, key=tkNorm(label);
+  if(map[key]&&S.articles.some(a=>a.id===map[key]))return {id:map[key],sure:true};
+  const T=tkToks(label); let best=null, bs=0;
+  for(const a of S.articles.filter(a=>a.actif!==false)){
+    const A=tkToks(a.nom); if(!A.length)continue; let hit=0, numA=0, numHit=0;
+    for(const t of A){
+      const vt=tkVol(t); if(vt!=null)numA++;
+      const ok=T.some(u=>{if(u===t)return true;const vu=tkVol(u);if(vt!=null&&vu!=null)return Math.abs(vt-vu)<1e-6;return vt==null&&vu==null&&t.length>=3&&u.length>=3&&(u.startsWith(t.slice(0,Math.min(4,t.length)))||t.startsWith(u.slice(0,Math.min(4,u.length))));});
+      if(ok){hit++;if(vt!=null)numHit++;}
+    }
+    if(numA&&!numHit&&T.some(u=>tkVol(u)!=null))continue; // contenance différente : autre article
+    const sc=hit/A.length+hit*0.01; if(sc>bs){bs=sc;best=a.id;}
+  }
+  return bs>=0.5?{id:best,sure:false}:null;
+}
+function tkApply(){ // quantités et prix de la réception d'après les lignes du ticket rattachées à un article
+  if(!TK)return;
+  const by=new Map(); TK.forEach(l=>{if(l.art){const x=by.get(l.art)||{q:0,pu:0};x.q+=l.q;x.pu=l.pu;by.set(l.art,x);}});
+  for(const id of TK.ids||[])if(!by.has(id)){delete SM.qty[id];delete SM.pu[id];}
+  for(const [id,x] of by){SM.qty[id]=String(round2(x.q)).replace(".",",");SM.pu[id]=dec(x.pu);}
+  TK.ids=[...by.keys()]; SM.only=new Set([...(SM.only||[]),...by.keys()]); if(by.size&&SM.cat==="all")SM.cat="only";
+}
+function renderTk(){
+  const el=$("sTicket"); if(!TK||!TK.length){el.hidden=true;el.innerHTML="";return;}
+  el.hidden=false;
+  const arts=S.articles.filter(a=>a.actif!==false).sort(artSort), ok=TK.filter(l=>l.art).length;
+  el.innerHTML=`<details ${ok<TK.length?"open":""}><summary class="small"><b>Lu sur le ticket : ${TK.length} ligne(s)</b> · ${ok} reconnue(s)${ok<TK.length?` · <span class="neg">${TK.length-ok} à associer ou ignorer</span>`:""}</summary>
+    <div class="scroll" style="max-height:32vh;overflow-y:auto"><table><thead><tr><th>Ligne du ticket</th><th class="r">Qté</th><th class="r">Prix u.</th><th>Article du stock</th></tr></thead><tbody>${TK.map((l,i)=>`<tr><td class="small">${esc(l.label)}</td><td class="r num">${qfmt(l.q)}</td><td class="r num">${fm(l.pu)}</td>
+      <td><select data-tk="${i}" aria-label="Article pour ${esc(l.label)}" style="max-width:260px"><option value="">— ignorer (hors stock) —</option>${arts.map(a=>`<option value="${esc(a.id)}" ${a.id===l.art?"selected":""}>${esc(a.nom)}</option>`).join("")}</select>${l.art&&!l.sure?` <span class="pill neutral">à vérifier</span>`:""}</td></tr>`).join("")}</tbody></table></div>
+    <p class="small muted" style="margin:0">Vos choix sont retenus : la prochaine fois, la même ligne de ticket sera reconnue directement.</p></details>`;
+}
+$("sTicket").addEventListener("change",e=>{const t=e.target;if(t.dataset.tk==null||!TK)return;const l=TK[+t.dataset.tk];l.art=t.value;l.sure=true;l.choix=true;tkApply();renderMvtTable();renderTk();});
+
 /* v18.2 : d'une dépense du cahier vers le stock (articles achetés rattachés à l'opération) */
 function eStockUI(){
   const e=editing, ok=!!e&&canStock()&&(+e.depense||0)>0;
@@ -3009,6 +3074,7 @@ $("eStock").onclick=()=>{
       if(ls.length){opt.qty=Object.fromEntries(ls.map(l=>[l.a.id,String(l.buy).replace(".",",")]));opt.pu=Object.fromEntries(ls.map(l=>[l.a.id,dec(l.pu)]));opt.only=new Set(ls.map(l=>l.a.id));}
     }catch(err){}
   }
+  if(e.ticketLignes&&e.ticketLignes.length&&!S.mouvements.some(m=>m.ecriture===e.id)){opt.ticket=e.ticketLignes;delete opt.qty;delete opt.pu;delete opt.only;}
   $("dlgE").close(); openMvt("entree",opt);
   if(opt.only)flash(`Liste de courses ${four} reprise : corrigez d'après le ticket. « Tous » pour ajouter d'autres articles.`);
 };
@@ -4093,7 +4159,7 @@ function sSum(){
 function renderMvtTable(){
   const m=$("sMode").value, st=stockState(), q=strip($("sQ").value);
   const cnt=c=>S.articles.filter(a=>a.actif!==false&&(c==="all"||(c==="only"?SM.only&&SM.only.has(a.id):a.categorie===c))).length;
-  $("sCats").innerHTML=[...(SM.only?[["only","Liste de courses"]]:[]),["all","Tous"],...CATS.map(c=>[c,c])].filter(([k])=>cnt(k)>0).map(([k,l])=>`<button type="button" class="chip ${SM.cat===k?"on":""}" data-scat="${esc(k)}">${esc(l)}</button>`).join("");
+  $("sCats").innerHTML=[...(SM.only?[["only","Sélection"]]:[]),["all","Tous"],...CATS.map(c=>[c,c])].filter(([k])=>cnt(k)>0).map(([k,l])=>`<button type="button" class="chip ${SM.cat===k?"on":""}" data-scat="${esc(k)}">${esc(l)}</button>`).join("");
   const arts=S.articles.filter(a=>a.actif!==false&&(SM.cat==="all"||(SM.cat==="only"?SM.only&&SM.only.has(a.id):a.categorie===SM.cat))&&(!q||strip(a.nom).includes(q))).sort(artSort);
   const ent=m==="entree"||m==="retfour";
   $("sTable").innerHTML=`<thead><tr><th>Article</th><th class="r">Stock actuel</th><th>${m==="inventaire"?"Quantité comptée":"Quantité"}</th>${ent?"<th>Prix d'achat unitaire (€)</th><th class=\"r\">Montant</th>":""}<th class="r">${m==="inventaire"?"Nouveau stock (écart)":"Stock après"}</th></tr></thead><tbody>${arts.length?arts.map(a=>`<tr><td>${esc(a.nom)} <span class="small muted">${esc(a.unite||"")}</span></td><td class="r num">${qfmt(st.get(a.id).qty)}</td><td><input type="text" inputmode="decimal" data-sq="${esc(a.id)}" value="${esc(SM.qty[a.id]==null?"":SM.qty[a.id])}" aria-label="Quantité ${esc(a.nom)}" style="width:110px"></td>${ent?`<td><input type="text" inputmode="decimal" data-spu="${esc(a.id)}" value="${esc(SM.pu[a.id]!=null?SM.pu[a.id]:dec(a.prixAchat))}" aria-label="Prix d'achat ${esc(a.nom)}" style="width:110px"></td><td class="r num" data-smont="${esc(a.id)}">·</td>`:""}<td class="r num" data-safter="${esc(a.id)}">·</td></tr>`).join(""):`<tr><td colspan="6" class="muted">${S.articles.length?"Aucun article pour ce filtre.":"Créez d'abord vos articles dans l'onglet État du stock."}</td></tr>`}</tbody>`;
@@ -4102,7 +4168,8 @@ function renderMvtTable(){
 function openMvt(mode,opt){
   opt=opt||{}; SM={qty:Object.assign({},opt.qty||{}),pu:Object.assign({},opt.pu||{}),cat:opt.only?"only":"all",only:opt.only||null,lien:opt.lien||""};
   $("sMode").value=mode; $("sDate").value=opt.date||today(); setEv($("sEvt"),opt.evt||"",today()); $("sNote").value=opt.note||""; $("sQ").value=opt.q||"";
-  $("sType").innerHTML=typeOptions("Virement"); $("sAcc").value="CC"; $("sDes").value=opt.des||""; $("sEcr").value=opt.lien?"lien":"aregler"; sEcrUI(); $("sErr").hidden=true;
+  $("sType").innerHTML=typeOptions("Virement"); $("sAcc").value="CC"; $("sDes").value=opt.des||""; $("sEcr").value=opt.lien?"lien":"aregler"; sEcrUI();
+  TK=opt.ticket&&opt.ticket.length?opt.ticket.map(l=>{const m=tkMatch(l.label);return Object.assign({},l,{art:m?m.id:"",sure:!!(m&&m.sure)});}):null; if(TK){TK.ids=[];tkApply();} renderTk(); $("sErr").hidden=true;
   sModeUI(); renderMvtTable(); $("dlgS").showModal();
 }
 $("sMode").addEventListener("change",()=>{sModeUI();renderMvtTable();});
@@ -4143,7 +4210,8 @@ $("fS").addEventListener("submit",async ev=>{
       ops.push(opNewEcr(d,i++)); jr.push({action:"Création",texte:(ar?"À régler : ":"")+resume(d)});
     }
   }
-  if(await run(store.commit(ops,jr),`${MODE_LBL[m]} enregistrée : ${items.length} article(s).`))$("dlgS").close();
+  if(TK&&m==="entree"){const map=Object.assign({},P().ticketMap||{});let ch=0;TK.forEach(l=>{if(l.art&&SM.qty[l.art]!=null&&String(SM.qty[l.art]).trim()!==""){const k=tkNorm(l.label);if(k&&map[k]!==l.art){map[k]=l.art;ch++;}}});if(ch)ops.push({t:"merge",col:"parametres",id:"general",data:{ticketMap:map}});}
+  if(await run(store.commit(ops,jr),`${MODE_LBL[m]} enregistrée : ${items.length} article(s).`)){$("dlgS").close();TK=null;}
 });
 $("stIn").onclick=()=>openMvt("entree"); $("stOut").onclick=()=>openMvt("sortie"); $("stRet").onclick=()=>openMvt("retour"); $("stInv").onclick=()=>openMvt("inventaire"); $("stLoss").onclick=()=>openMvt("perte");
 $("seOut").onclick=()=>openMvt("sortie",{evt:seEv}); $("seRet").onclick=()=>openMvt("retour",{evt:seEv});
@@ -5742,8 +5810,9 @@ $("nfTest").onclick=async()=>{
 $("jWho").addEventListener("change",renderJournal); $("jAct").addEventListener("change",renderJournal); $("jQ").addEventListener("input",renderJournal);
 
 /* ---------- version de l'application ---------- */
-const APP_VERSION="18.2", APP_DATE="2026-12-01";
+const APP_VERSION="18.3", APP_DATE="2026-12-01";
 const CHANGELOG=[
+  ["18.3","2026-12-01",["Scan d'un ticket : les lignes d'articles sont lues et, à l'enregistrement de la dépense, proposées pour le stock (réception rattachée à la dépense, sans nouvelle dépense).","Chaque ligne du ticket est associée à un article du stock (à vérifier ou à ignorer) ; les associations choisies sont retenues pour les tickets suivants."]],
   ["18.2","2026-12-01",["Dépense déjà saisie : bouton « Entrer les articles en stock » dans la fiche de l'opération, qui reprend la liste de courses du fournisseur et rattache les articles à l'opération sans créer de nouvelle dépense.","Réception de stock : option « Déjà saisie dans le cahier » pour rattacher les articles à une dépense existante, avec contrôle du montant (le compte est bon / reste à détailler)."]],
   ["18.1","2026-12-01",["Pièces jointes : si le script Google du comité n'est pas encore à jour, l'envoi passe par le Drive comme avant au lieu d'échouer, avec un message clair."]],
   ["18.0","2026-11-30",["Dépenses « à régler » : une réception de stock crée par défaut une dépense à régler, qui n'entre ni dans les opérations, ni dans les soldes, ni dans les bilans tant qu'elle n'est pas payée.","Bloc « À régler » dans Opérations et dans la vue d'ensemble de l'événement : bouton « Payée » (date, compte, moyen de paiement, montant réel) et « C'est celle-ci » quand le paiement est déjà arrivé par l'import du relevé.","Réception de stock : choix « à régler », « déjà payée » ou « rien côté argent ».","Fiche opération : case « Pas encore payée » pour sortir une opération du cahier."]],
@@ -6447,7 +6516,7 @@ async function scanTicket(file){
     const evt=$("eEvt").value&&$("eEvt").value!=="__new"?$("eEvt").value:"", dt=$("eDate").value||today();
     const path=evt?[String(yearOf(evt)||dt.slice(0,4)),eventKey(evt).parent]:[dt.slice(0,4),"À classer"];
     const j=await haPost(Object.assign({action:"ocr",garder:true,nom:`${dt} ${f.name}`.replace(/[\\/:*?"<>|]+/g," "),mime:f.type||"image/jpeg",data:b64(await f.arrayBuffer())},folderReq(path)));
-    const r=parseTicket(j.texte), done=[];
+    const r=parseTicket(j.texte), done=[]; eTicket=parseTicketLines(j.texte); if(!eTicket.length)eTicket=null;
     const isNew=!editing;
     if(r.montant&&(isNew||!parseNum($("eAmt").value))){$("eAmt").value=dec(r.montant);scanMark("eAmt");done.push(fm(r.montant));}
     if(isNew){$("eDep").checked=true;$("eDep").dispatchEvent(new Event("change",{bubbles:true}));}
@@ -6461,7 +6530,7 @@ async function scanTicket(file){
     }
     $("eDes").dispatchEvent(new Event("input",{bubbles:true}));
     if(j.fichier){ePieces.push({n:j.fichier.nom,u:j.fichier.url,id:j.fichier.id,m:j.fichier.mime,t:"facture",d:today()});renderEPieces();}
-    st.className="msg ok"; st.textContent=done.length?`Lu : ${done.join(" · ")}${r.sur===false?" (montant à vérifier)":""}. Vérifiez avant d'enregistrer ; le document est joint.`:"Aucun montant reconnu : complétez à la main. Le document est joint.";
+    st.className="msg ok"; st.textContent=(done.length?`Lu : ${done.join(" · ")}${r.sur===false?" (montant à vérifier)":""}. Vérifiez avant d'enregistrer ; le document est joint.`:"Aucun montant reconnu : complétez à la main. Le document est joint.")+(eTicket&&canStock()?` ${eTicket.length} ligne(s) d'articles lues : à l'enregistrement, elles vous seront proposées pour le stock.`:"");
     if(renderEvChips)renderEvChips();
   }catch(e){st.className="msg err";st.textContent=e.message||String(e);}
 }
