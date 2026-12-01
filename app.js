@@ -3989,9 +3989,15 @@ const lastCx=uid=>S.connexions.find(c=>c.uid===uid&&c.ev!=="déconnexion");
 function renderAcces(){
   if(!isAdmin())return;
   if(DEMO){$("dTable").innerHTML=`<tbody><tr><td class="muted">La gestion des accès s'active une fois la connexion configurée.</td></tr></tbody>`;$("mTable").innerHTML="";$("cxTable").innerHTML="";return;}
-  $("dTable").innerHTML=`<thead><tr><th>Nom</th><th>E-mail</th><th>Demandé le</th><th></th></tr></thead><tbody>`+(S.demandes.length?S.demandes.map(d=>`<tr><td>${esc(d.nom||"")}</td><td>${esc(d.email||"")}</td><td class="small num">${esc(tsText(d.at))}</td><td><button type="button" class="mini primary" data-dval="${esc(d.id)}">Valider…</button><button type="button" class="mini" data-no="${esc(d.id)}">Refuser</button></td></tr>`).join(""):`<tr><td colspan="4" class="muted">Aucune demande en attente. Un nouveau membre ouvre l'application et clique sur « Créer mon compte » ; vous êtes prévenu${(P2().notifUrl)?" par mail":""} et la demande apparaît ici.</td></tr>`)+`</tbody>`;
-  const ms=S.membres.slice().sort((a,b)=>(a.role==="admin"?0:a.role==="tresorier"?1:2)-(b.role==="admin"?0:b.role==="tresorier"?1:2)||String(a.nom).localeCompare(String(b.nom),"fr"));
-  $("mTable").innerHTML=`<thead><tr><th>Nom</th><th>Fonction</th><th>Droits</th><th>Dernière connexion</th><th></th></tr></thead><tbody>`+ms.map(m=>{const self=m.id===S.user.uid, c=lastCx(m.id);return `<tr><td><b>${esc(m.nom||"")}</b>${self?` <span class="muted small">(vous)</span>`:""}<div class="small muted">${esc(m.email||"")}</div></td><td class="small">${esc(m.fonction||"")}</td><td>${droitsTxt(m)}</td><td class="small num">${c?esc(tsText(c.at)):"·"}</td><td>${self?"":`<button type="button" class="mini" data-medit="${esc(m.id)}">Modifier</button><button type="button" class="mini danger" data-rm="${esc(m.id)}">Retirer</button>`}</td></tr>`;}).join("")+`</tbody>`;
+  $("dTable").innerHTML=`<thead><tr><th>Nom</th><th>E-mail</th><th>Demandé le</th><th></th></tr></thead><tbody>`+(S.demandes.length?S.demandes.map(d=>`<tr><td>${esc(d.nom||"")}</td><td>${esc(d.email||"")}</td><td class="small num">${esc(tsText(d.at))}</td><td><button type="button" class="mini primary" data-dok="${esc(d.id)}">Accepter</button><button type="button" class="mini" data-no="${esc(d.id)}">Refuser</button></td></tr>`).join(""):`<tr><td colspan="4" class="muted">Aucune demande en attente. Un nouveau membre ouvre l'application et clique sur « Créer mon compte » ; vous êtes prévenu${(P2().notifUrl)?" par mail":""} et la demande apparaît ici.</td></tr>`)+`</tbody>`;
+  const ms=S.membres.slice().sort((a,b)=>(a.role==="admin"?0:1)-(b.role==="admin"?0:1)||String(a.nom).localeCompare(String(b.nom),"fr"));
+  const full=m=>m.role==="admin"||m.role==="tresorier", lim=ms.filter(m=>!full(m));
+  $("mLim").hidden=!lim.length; $("mLim").innerHTML=lim.length?`${lim.length} compte(s) ont encore des droits limités (ancienne gestion des droits). <button type="button" class="mini primary" data-mallfull="1">Donner l'accès complet à tous</button>`:"";
+  $("mTable").innerHTML=`<thead><tr><th>Nom</th><th>Accès</th><th>Dernière connexion</th><th></th></tr></thead><tbody>`+ms.map(m=>{const self=m.id===S.user.uid, c=lastCx(m.id);
+    return `<tr><td><b>${esc(m.nom||"")}</b>${self?` <span class="muted small">(vous)</span>`:""}<div class="small muted">${esc(m.email||"")}${m.fonction?" · "+esc(m.fonction):""}</div></td>
+      <td>${m.role==="admin"?`<span class="pill good">Complet · valide les demandes</span>`:full(m)?`<span class="pill good">Complet</span>`:`<span class="pill warn">Limité</span>`}</td>
+      <td class="small num">${c?esc(tsText(c.at)):"·"}</td>
+      <td>${self?"":`${full(m)?"":`<button type="button" class="mini primary" data-mfull="${esc(m.id)}">Accès complet</button>`}<button type="button" class="mini danger" data-rm="${esc(m.id)}">Retirer l'accès</button>`}</td></tr>`;}).join("")+`</tbody>`;
   $("nfUrl").value=P2().notifUrl||"";
   renderCx();
 }
@@ -4038,6 +4044,19 @@ $("fM").addEventListener("submit",async ev=>{
   const desc=`${data.nom}${data.fonction?" ("+data.fonction+")":""} : ${lvl==="bureau"?DOMAINES.map(([k,l])=>`${l} ${droits[k]==="w"?"écriture":"lecture"}`).join(", "):NIVEAUX[lvl]}`;
   if(await run(store.commit(ops,{action:"Accès",texte:(m.demande?"Accès validé · ":"Droits modifiés · ")+desc}),m.demande?"Accès validé.":"Droits enregistrés.")){$("dlgM").close();MEDIT=null;}
 });
+// v19.1 : un seul niveau d'accès (complet) ; seul l'administrateur valide les demandes
+const FULL={compta:"w",stock:"w",encarts:"w",docs:"w"};
+document.addEventListener("click",async e=>{
+  let t;
+  if((t=e.target.closest("[data-dok]"))&&isAdmin()){const d=S.demandes.find(x=>x.id===t.dataset.dok);if(!d)return;
+    const data={email:d.email||"",nom:d.nom||d.email||"",fonction:"",role:"tresorier",droits:FULL,at:store.now(),validePar:S.user.nom};
+    await run(store.commit([{t:"set",col:"membres",id:d.id,data},{t:"delete",col:"demandes",id:d.id}],{action:"Accès",texte:`Accès accepté · ${data.nom}`}),`${data.nom} a maintenant accès à l'application.`);return;}
+  if((t=e.target.closest("[data-mfull]"))&&isAdmin()){const m=S.membres.find(x=>x.id===t.dataset.mfull);if(!m)return;
+    await run(store.commit([{t:"update",col:"membres",id:m.id,data:{role:"tresorier",droits:FULL}}],{action:"Accès",texte:`Accès complet · ${m.nom||m.email}`}),"Accès complet donné.");return;}
+  if((t=e.target.closest("[data-mallfull]"))&&isAdmin()){const L=S.membres.filter(m=>m.role!=="admin"&&m.role!=="tresorier");if(!L.length)return;
+    if(!await ask(`Donner l'accès complet à ${L.map(m=>m.nom||m.email).join(", ")} ?`,"Donner l'accès complet"))return;
+    await run(store.commit(L.map(m=>({t:"update",col:"membres",id:m.id,data:{role:"tresorier",droits:FULL}})),{action:"Accès",texte:`Accès complet · ${L.map(m=>m.nom||m.email).join(", ")}`}),"Accès complet donné à tous.");return;}
+});
 document.addEventListener("click",e=>{
   let t;
   if((t=e.target.closest("[data-dval]"))){const d=S.demandes.find(x=>x.id===t.dataset.dval);if(d)openMembre({id:d.id,nom:d.nom,email:d.email,demande:true,role:"bureau"});}
@@ -4060,8 +4079,9 @@ $("nfTest").onclick=async()=>{
 $("jWho").addEventListener("change",renderJournal); $("jAct").addEventListener("change",renderJournal); $("jQ").addEventListener("input",renderJournal);
 
 /* ---------- version de l'application ---------- */
-const APP_VERSION="19.0", APP_DATE="2026-12-01";
+const APP_VERSION="19.1", APP_DATE="2026-12-01";
 const CHANGELOG=[
+  ["19.1","2026-12-01",["Refonte, étape 2 : un seul niveau d'accès. Toute personne acceptée a accès à tout ; seul l'administrateur accepte ou refuse les demandes et peut retirer un accès.","Réglages : « Accepter » en un clic ; bouton pour donner l'accès complet aux comptes qui avaient des droits limités."]],
   ["19.0","2026-12-01",["Refonte, étape 1 : menu à 5 entrées (Accueil, Événements, Comptes, Stock, Plus) ; bilans, encarts, documents, réglages et créations rares rangés dans « Plus ».","Un seul bouton « + Dépense, recette ou ticket » (et le bouton + sur téléphone).","Accueil : l'événement à clôturer ou le prochain événement en tête ; « À faire » limité aux 5 premiers points.","Raccourcis clavier retirés (Ctrl+Entrée pour enregistrer et Ctrl K pour rechercher restent).","L'application est découpée en trois fichiers : index.html, app.css et app.js."]],
   ["18.9","2026-12-01",["Stock : « Comptage après un événement ». On compte la réserve après l'événement ; l'écart avec le stock attendu est enregistré comme consommé à l'événement (sorties), sans avoir noté ce qui a été pris pendant l'événement."]],
   ["18.8","2026-12-01",["Lecture des tickets : un article n'est plus proposé sur la seule contenance (« Ricard 1 L » ne donne plus « Ketchup 1 kg ») ; litres et kilos ne sont plus confondus."]],
