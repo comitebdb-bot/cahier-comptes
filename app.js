@@ -1276,7 +1276,7 @@ function renderTk(){
   const el=$("sTicket"); if(!TK||!TK.length){el.hidden=!TK_TXT;el.innerHTML=TK_TXT?`<p class="small" style="margin:0">Aucune ligne d'article reconnue sur le ticket. ${tkTxtHtml()}</p>`:"";return;}
   el.hidden=false;
   const arts=S.articles.filter(a=>a.actif!==false).sort(artSort), ok=TK.filter(l=>l.art).length;
-  el.innerHTML=`<details ${ok<TK.length?"open":""}><summary class="small"><b>Lu sur le ticket : ${TK.length} ligne(s) · ${fm(sumOf(TK,l=>l.q*l.pu))}</b> · ${ok} reconnue(s)${ok<TK.length?` · <span class="neg">${TK.length-ok} à associer ou ignorer</span>`:""}</summary>
+  el.innerHTML=`<details ${ok<TK.length?"open":""}><summary class="small"><b>Lu sur le ticket : ${TK.length} ligne(s) · ${fm(sumOf(TK,l=>l.q*l.pu))}</b>${(()=>{const c=tkCheck(TK,TK.tot);return c?(c.ok?` · <span class="pos">= total payé</span>`:` · <span class="neg">total payé ${fm(c.tot)}</span>`):"";})()} · ${ok} reconnue(s)${ok<TK.length?` · <span class="neg">${TK.length-ok} à associer ou ignorer</span>`:""}</summary>
     <div class="scroll" style="max-height:32vh;overflow-y:auto"><table><thead><tr><th>Ligne du ticket</th><th class="r">Qté</th><th class="r">Prix u.</th><th>Article du stock</th></tr></thead><tbody>${TK.map((l,i)=>`<tr><td class="small">${esc(l.label)}</td><td class="r num">${qfmt(l.q)}</td><td class="r num">${fm(l.pu)}</td>
       <td><select data-tk="${i}" aria-label="Article pour ${esc(l.label)}" style="max-width:260px"><option value="">— ignorer (hors stock) —</option>${arts.map(a=>`<option value="${esc(a.id)}" ${a.id===l.art?"selected":""}>${esc(a.nom)}</option>`).join("")}</select>${l.art&&!l.sure?` <span class="pill neutral">à vérifier</span>`:""}</td></tr>`).join("")}</tbody></table></div>
     <p class="small muted" style="margin:0">Vos choix sont retenus : la prochaine fois, la même ligne de ticket sera reconnue directement. ${tkTxtHtml()}</p></details>`;
@@ -2404,8 +2404,8 @@ function renderMvtTable(){
 function openMvt(mode,opt){
   opt=opt||{}; SM={qty:Object.assign({},opt.qty||{}),pu:Object.assign({},opt.pu||{}),cat:opt.only?"only":"all",only:opt.only||null,lien:opt.lien||""};
   $("sMode").value=mode; $("sDate").value=opt.date||today(); setEv($("sEvt"),opt.evt||"",today()); $("sNote").value=opt.note||""; $("sQ").value=opt.q||"";
-  $("sType").innerHTML=typeOptions("Virement"); $("sAcc").value="CC"; $("sDes").value=opt.des||""; $("sEcr").value=opt.lien?"lien":"aregler"; sEcrUI();
-  TK_TXT=opt.ticketTexte||""; TK=opt.ticket&&opt.ticket.length?opt.ticket.map(l=>{const m=tkMatch(l.label,l.ean);return Object.assign({},l,{art:m?m.id:"",sure:!!(m&&m.sure)});}):null; if(TK){TK.ids=[];tkApply();} renderTk(); $("sErr").hidden=true;
+  $("sType").innerHTML=typeOptions("Virement"); $("sAcc").value="CC"; $("sDes").value=opt.des||""; $("sEcr").value=opt.lien?"lien":"payee"; sEcrUI();
+  TK_TXT=opt.ticketTexte||""; TK=opt.ticket&&opt.ticket.length?opt.ticket.map(l=>{const m=tkMatch(l.label,l.ean);return Object.assign({},l,{art:m?m.id:"",sure:!!(m&&m.sure)});}):null; if(TK){TK.ids=[];const L=opt.lien&&S.ecr.concat(S.aregler).find(e=>e.id===opt.lien);TK.tot=L?+L.depense||0:0;tkApply();} renderTk(); $("sErr").hidden=true;
   sModeUI(); renderMvtTable(); $("dlgS").showModal();
 }
 $("sMode").addEventListener("change",()=>{sModeUI();renderMvtTable();});
@@ -4136,8 +4136,9 @@ $("nfTest").onclick=async()=>{
 $("jWho").addEventListener("change",renderJournal); $("jAct").addEventListener("change",renderJournal); $("jQ").addEventListener("input",renderJournal);
 
 /* ---------- version de l'application ---------- */
-const APP_VERSION="19.2", APP_DATE="2026-12-01";
+const APP_VERSION="19.3", APP_DATE="2026-12-01";
 const CHANGELOG=[
+  ["19.3","2026-12-01",["Refonte, étape 4 : les photos de tickets et de factures sont lues par Gemini (gratuit) : fournisseur, date, total, paiement et chaque ligne d'article avec son code-barres.","Les PDF restent lus par le texte exact du document ; si les lignes ne collent pas au total, Gemini relit le document.","Contrôle affiché : la somme des lignes doit égaler le total du ticket.","Entrée en stock d'une facture : « Dépense déjà payée » proposé par défaut (paiement par virement)."]],
   ["19.2","2026-12-01",["Refonte, étape 3 : la fiche d'un événement se lit en 3 temps, Préparer, Clôturer et Résultat, chacun avec ses onglets ; elle s'ouvre sur le temps en cours.","Préparer : résumé du budget, des réservations, des courses par magasin et du fond de caisse.","Clôturer : liste de 4 étapes cochées automatiquement (recettes, justificatifs, comptage du stock, dépôt des espèces), avec un bouton pour chacune.","Accueil : l'événement à clôturer indique ce qu'il reste à faire ; le mode soirée n'est plus proposé."]],
   ["19.1","2026-12-01",["Refonte, étape 2 : un seul niveau d'accès. Toute personne acceptée a accès à tout ; seul l'administrateur accepte ou refuse les demandes et peut retirer un accès.","Réglages : « Accepter » en un clic ; bouton pour donner l'accès complet aux comptes qui avaient des droits limités."]],
   ["19.0","2026-12-01",["Refonte, étape 1 : menu à 5 entrées (Accueil, Événements, Comptes, Stock, Plus) ; bilans, encarts, documents, réglages et créations rares rangés dans « Plus ».","Un seul bouton « + Dépense, recette ou ticket » (et le bouton + sur téléphone).","Accueil : l'événement à clôturer ou le prochain événement en tête ; « À faire » limité aux 5 premiers points.","Raccourcis clavier retirés (Ctrl+Entrée pour enregistrer et Ctrl K pour rechercher restent).","L'application est découpée en trois fichiers : index.html, app.css et app.js."]],
@@ -4844,15 +4845,49 @@ function parseTicket(txt){
 
 /* --- dans la fenêtre d'opération --- */
 function scanMark(id){const el=$(id);if(el){el.classList.add("ocrf");el.addEventListener("input",()=>el.classList.remove("ocrf"),{once:true});}}
+// réponse de Gemini (script Google, action « ia ») → en-tête + lignes au format du cahier
+const IA_PAY={CB:"CB",Especes:"Espece",Cheque:"Cheques",Virement:"Virement",Prelevement:"Prélevement"};
+function iaNorm(o){
+  if(!o||typeof o!=="object")return null;
+  const n=v=>{const x=typeof v==="number"?v:parseFloat(String(v==null?"":v).replace(/\s/g,"").replace(",","."));return isFinite(x)?x:0;};
+  const lignes=(Array.isArray(o.lignes)?o.lignes:[]).map(l=>{const q=n(l.quantite)||1,t=n(l.total_ttc),pu=t?round2(t/q):round2(n(l.prix_unitaire_ttc));const ean=String(l.ean||"").replace(/\D/g,"");
+    return Object.assign({label:String(l.libelle||"").replace(/\s+/g," ").trim().slice(0,80),q:Math.round(q*1000)/1000,pu},/^\d{8,14}$/.test(ean)?{ean}:{});}).filter(l=>l.label&&l.pu>0).slice(0,120);
+  const head={}, tot=n(o.total_ttc);
+  if(tot>0&&tot<100000){head.montant=round2(tot);head.sur=true;}
+  const d=String(o.date||""), t=Date.parse(d);
+  if(/^\d{4}-\d{2}-\d{2}$/.test(d)&&t<=Date.now()+2*864e5&&t>=Date.now()-730*864e5)head.date=d;
+  if(o.fournisseur&&String(o.fournisseur).trim())head.fournisseur=String(o.fournisseur).replace(/\s+/g," ").trim().slice(0,40);
+  if(o.numero&&/\d{3}/.test(o.numero))head.facture=String(o.numero).trim().slice(0,30);
+  if(IA_PAY[o.paiement])head.type=IA_PAY[o.paiement];
+  return {head,lignes,modele:o.modele||""};
+}
+// contrôle : somme des lignes = total du document (à 1 % près, remises globales mises à part)
+function tkCheck(lignes,tot){
+  if(!lignes||!lignes.length||!(tot>0))return null;
+  const s=round2(sumOf(lignes,l=>l.q*l.pu)); return {s,tot,ok:Math.abs(s-tot)<=Math.max(0.05,tot*0.01)};
+}
 async function scanTicket(file){
   const st=$("eScanS"); st.hidden=false; st.className="msg"; st.textContent="Lecture du document…";
   try{
-    const f=/^image\//.test(file.type)?await shrinkImage(file):file;
+    const f=/^image\//.test(file.type)?await shrinkImage(file):file, img=/^image\//.test(f.type), mime=f.type||"image/jpeg", data=b64(await f.arrayBuffer());
     const evt=$("eEvt").value&&$("eEvt").value!=="__new"?$("eEvt").value:"", dt=$("eDate").value||today();
     const path=evt?[String(yearOf(evt)||dt.slice(0,4)),eventKey(evt).parent]:[dt.slice(0,4),"À classer"];
-    const j=await haPost(Object.assign({action:"ocr",garder:true,nom:`${dt} ${f.name}`.replace(/[\\/:*?"<>|]+/g," "),mime:f.type||"image/jpeg",data:b64(await f.arrayBuffer())},folderReq(path)));
-    const r=parseTicket(j.texte), done=[]; eTicketTxt=String(j.texte||"").slice(0,8000); eTicket=parseFactureColonnes(j.texte)||parseTicketLines(j.texte,r.montant||parseNum($("eAmt").value)); if(!eTicket.length)eTicket=null;
-    const isNew=!editing;
+    if(img)st.textContent="Lecture de la photo par Gemini (10 à 30 secondes)…";
+    const j=await haPost(Object.assign({action:"ocr",garder:true,ia:img?1:0,nom:`${dt} ${f.name}`.replace(/[\\/:*?"<>|]+/g," "),mime,data},folderReq(path)));
+    let r=parseTicket(j.texte), ia=iaNorm(j.ia), iaErr=j.iaErreur||"";
+    eTicketTxt=String(j.texte||"").slice(0,8000);
+    eTicket=ia&&ia.lignes.length?ia.lignes:(parseFactureColonnes(j.texte)||parseTicketLines(j.texte,r.montant||parseNum($("eAmt").value)));
+    // PDF (ou photo mal lue) : si les lignes ne collent pas au total, on demande à Gemini
+    let chk=tkCheck(eTicket,(ia&&ia.head.montant)||r.montant);
+    if(!ia&&j.iaDispo&&(!eTicket.length||(chk&&!chk.ok))){
+      st.textContent="Vérification des lignes par Gemini…";
+      try{const k=await haPost({action:"ia",mime,data});const ia2=iaNorm(k.ia);const c2=ia2&&tkCheck(ia2.lignes,ia2.head.montant||r.montant);
+        if(ia2&&ia2.lignes.length&&(!chk||!eTicket.length||(c2&&c2.ok))){ia=ia2;eTicket=ia2.lignes;chk=c2;}}
+      catch(e){iaErr=e.message||String(e);}
+    }
+    if(ia){const keep=r.modele?{fournisseur:r.fournisseur,modele:r.modele}:{};r=Object.assign({},r,ia.head,keep);}
+    if(!eTicket.length)eTicket=null;
+    const isNew=!editing, done=[];
     if(r.montant&&(isNew||!parseNum($("eAmt").value))){$("eAmt").value=dec(r.montant);scanMark("eAmt");done.push(fm(r.montant));}
     if(isNew){$("eDep").checked=true;$("eDep").dispatchEvent(new Event("change",{bubbles:true}));}
     if(r.date&&isNew){$("eDate").value=r.date;scanMark("eDate");done.push(fdate(r.date));}
@@ -4865,8 +4900,13 @@ async function scanTicket(file){
     }
     $("eDes").dispatchEvent(new Event("input",{bubbles:true}));
     if(j.fichier){ePieces.push({n:j.fichier.nom,u:j.fichier.url,id:j.fichier.id,m:j.fichier.mime,t:"facture",d:today()});renderEPieces();}
-    if(!isNew){st.className="msg ok";st.innerHTML=(eTicket?`Ticket lu : <b>${eTicket.length} ligne(s) d'articles</b> reconnue(s). Enregistrez : elles vous seront proposées pour le stock.`:"Ticket lu, mais aucune ligne d'article reconnue.")+` <button type="button" class="link small" data-etktxt>Copier le texte lu</button>`;}
-    else{st.className="msg ok"; st.textContent=(done.length?`Lu : ${done.join(" · ")}${r.sur===false?" (montant à vérifier)":""}. Vérifiez avant d'enregistrer ; le document est joint.`:"Aucun montant reconnu : complétez à la main. Le document est joint.")+(eTicket&&canStock()?` ${eTicket.length} ligne(s) d'articles lues : à l'enregistrement, elles vous seront proposées pour le stock.`:""); if(eTicketTxt)st.innerHTML=esc(st.textContent)+` <button type="button" class="link small" data-etktxt>Copier le texte lu</button>`;}
+    const via=ia?" par Gemini":"";
+    const ctl=eTicket&&chk?(chk.ok?(Math.abs(chk.s-chk.tot)<0.05?` <span class="pos">Somme des lignes = total (${fm(chk.tot)}).</span>`:` <span class="pos">Somme des lignes ${fm(chk.s)} ≈ total ${fm(chk.tot)} (écart ${fm(Math.abs(chk.s-chk.tot))} : arrondis ou remise).</span>`):` <span class="neg">Somme des lignes ${fm(chk.s)} ≠ total ${fm(chk.tot)} : vérifiez les lignes (remise, ligne oubliée…).</span>`):"";
+    const hint=iaErr&&img?` <span class="muted">Lecture par Gemini indisponible : ${esc(iaErr)}</span>`:"";
+    const cp=eTicketTxt?` <button type="button" class="link small" data-etktxt>Copier le texte lu</button>`:"";
+    st.className="msg ok";
+    if(!isNew)st.innerHTML=(eTicket?`Ticket lu${via} : <b>${eTicket.length} ligne(s) d'articles</b>. Enregistrez : elles vous seront proposées pour le stock.`:"Ticket lu, mais aucune ligne d'article reconnue.")+ctl+hint+cp;
+    else st.innerHTML=esc(done.length?`Lu${via} : ${done.join(" · ")}${r.sur===false?" (montant à vérifier)":""}. Vérifiez avant d'enregistrer ; le document est joint.`:"Aucun montant reconnu : complétez à la main. Le document est joint.")+(eTicket&&canStock()?` ${eTicket.length} ligne(s) d'articles lues : à l'enregistrement, elles vous seront proposées pour le stock.`:"")+ctl+hint+cp;
     if(renderEvChips)renderEvChips();
   }catch(e){st.className="msg err";st.textContent=e.message||String(e);}
 }
