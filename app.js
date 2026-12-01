@@ -493,6 +493,7 @@ function renderEvent(){
   const subs=Object.entries(e.subs);
   $("evSubs").innerHTML=subs.length>1?`<h3 style="margin:8px 0 6px">Sous-rubriques</h3><div class="scroll"><table><thead><tr><th>Rubrique</th><th class="r">Recettes</th><th class="r">Dépenses</th><th class="r">Résultat</th></tr></thead><tbody>${subs.map(([k,v])=>`<tr><td>${esc(k)}</td><td class="r num">${fm(v.rec)}</td><td class="r num">${fm(v.dep)}</td><td class="r num ${cls(v.rec-v.dep)}">${sg(v.rec-v.dep)}</td></tr>`).join("")}</tbody></table></div>`:"";
   $("evLines").innerHTML=linesTable(e.lines.slice().reverse(),{group:true});
+  renderBuvMarge(e);
   renderCaisse(e);
 }
 function renderEditions(){
@@ -1000,6 +1001,7 @@ const ROUTES={
   mouvements:{sec:"stock",view:"mouvements",title:"Mouvements de stock",sub:"stock"},
   buvette:{sec:"stock",view:"buvette",title:"Analyse buvette",sub:"stock"},
   courses:{sec:"stock",view:"courses",title:"Liste de courses",sub:"stock"},
+  achats:{sec:"stock",view:"achats",title:"Achats et consommation",sub:"stock"},
   encarts:{sec:"plus",view:"encarts",title:"Encarts publicitaires"},
   documents:{sec:"plus",view:"documents",title:"Documents"},
   synthese:{sec:"plus",view:"synthese",title:"Bilan de l'année",sub:"rap"},
@@ -1013,16 +1015,16 @@ const ROUTES={
 };
 const SUBS={
   ops:[["operations","Opérations"],["rapprochement","Relevé de banque"]],
-  stock:[["stock","Articles"],["mouvements","Mouvements"],["courses","Courses"],["buvette","Analyse buvette"]],
+  stock:[["stock","Articles"],["mouvements","Mouvements"],["courses","Courses"],["achats","Achats et consommation"]],
   rap:[["synthese","Bilan de l'année"],["editions","Comparer les éditions"],["tresorerie","Trésorerie prévisionnelle"],["presentation","Présentation"],["controles","Vérifications"],["journal","Historique"]]
 };
-const FICHE_TABS=[["preparer","Préparer"],["cloturer","Clôturer"],["apercu","Vue d'ensemble"],["soiree","Mode soirée"],["budget","Budget"],["resa","Réservations"],["caisse","Caisse"],["buvette","Buvette"],["stock","Stock"],["courses","Courses"],["comparer","Comparer"],["docs","Documents"],["ops","Opérations"]];
+const FICHE_TABS=[["preparer","Préparer"],["cloturer","Clôturer"],["apercu","Vue d'ensemble"],["budget","Budget"],["resa","Réservations"],["caisse","Caisse"],["buvette","Buvette"],["stock","Stock"],["courses","Courses"],["comparer","Comparer"],["docs","Documents"],["ops","Opérations"]];
 const ALIAS={ecritures:"operations",budget:"evenements",previsionnel:"evenements",acces:"reglages",stockev:"stock",evenement:"evenements"};
-const VIEWS={preparer:()=>FICHE&&renderPreparer(FICHE),cloturer:()=>FICHE&&renderCloturer(FICHE),plus:renderPlus,soiree:()=>renderSoiree(FICHE),resa:()=>renderResa(FICHE),documents:()=>renderDocuments(),evdocs:()=>renderEvDocs(FICHE),accueil:renderAccueil,synthese:renderSynthese,ecritures:renderLines,evenements:renderEvenements,previsionnel:renderPrev,evenement:renderEvent,editions:renderEditions,encarts:renderEncarts,rapprochement:renderRap,presentation:renderPres,controles:renderControles,journal:renderJournal,reglages:renderReglages,stock:renderStock,stockev:renderStockEv,mouvements:renderMvts,buvette:renderBuvette,courses:renderCourses};
+const VIEWS={preparer:()=>FICHE&&renderPreparer(FICHE),cloturer:()=>FICHE&&renderCloturer(FICHE),plus:renderPlus,soiree:()=>renderSoiree(FICHE),resa:()=>renderResa(FICHE),documents:()=>renderDocuments(),evdocs:()=>renderEvDocs(FICHE),accueil:renderAccueil,synthese:renderSynthese,ecritures:renderLines,evenements:renderEvenements,previsionnel:renderPrev,evenement:renderEvent,editions:renderEditions,encarts:renderEncarts,rapprochement:renderRap,presentation:renderPres,controles:renderControles,journal:renderJournal,reglages:renderReglages,stock:renderStock,stockev:renderStockEv,mouvements:renderMvts,buvette:renderBuvette,courses:renderCourses,achats:renderAchats};
 let FICHE=null;
 const ficheHash=(name,tab)=>"#fiche/"+(tab||"auto")+"/"+slug(name);
 // v19.2 : la fiche se lit en 3 temps ; chaque temps regroupe des onglets
-const TEMPS=[["preparer","Préparer",["preparer","budget","resa","courses"]],["cloturer","Clôturer",["cloturer","caisse","stock","docs","ops"]],["resultat","Résultat",["apercu","buvette","comparer"]]];
+const TEMPS=[["preparer","Préparer",["preparer","budget","resa","courses"]],["cloturer","Clôturer",["cloturer","caisse","stock","docs","ops"]],["resultat","Résultat",["apercu","comparer"]]];
 const SUBL={preparer:"Résumé",budget:"Budget",resa:"Réservations",courses:"Courses",cloturer:"Liste de clôture",caisse:"Caisse et dépôt",stock:"Stock",docs:"Justificatifs",ops:"Opérations",apercu:"Vue d'ensemble",buvette:"Buvette",comparer:"Comparer les éditions"};
 function defaultTab(name){
   const x=evList().find(y=>y.name===name), m=x&&x.managed, d=m&&(m.fin||m.debut);
@@ -2350,7 +2352,7 @@ function renderStock(){
   $("stCount").textContent=`${rows.length} article(s) affiché(s)`;
   $("stTable").innerHTML=`<thead><tr><th>Article</th><th>Catégorie</th><th class="r">Stock</th><th class="r">Seuil</th><th class="r">Prix d'achat</th><th class="r">Valeur</th><th>Compté le</th><th>État</th>${ws?"<th></th>":""}</tr></thead><tbody>${rows.length?rows.map(a=>{
     const s=st.get(a.id), [l,c]=artStatus(a,s.qty);
-    return `<tr><td><button type="button" class="link" data-arted="${esc(a.id)}"><b>${esc(a.nom)}</b></button>${a.lieu?`<div class="small muted">${esc(a.lieu)}</div>`:""}</td><td class="small">${esc(a.categorie||"")}</td><td class="r num"><b>${qfmt(s.qty)}</b> <span class="small muted">${esc(a.unite||"")}</span></td><td class="r num">${+a.seuil?qfmt(a.seuil):"·"}</td><td class="r num">${+a.prixAchat?fm(+a.prixAchat):"·"}</td><td class="r num">${fm(Math.max(0,s.qty)*(+a.prixAchat||0))}</td><td class="small num">${s.cnt?`${fdate(s.cnt)}${s.since?`<div class="small muted">${s.since} mouvement(s) depuis : stock calculé</div>`:""}`:`<span class="muted">jamais</span>${s.last?`<div class="small muted">stock calculé</div>`:""}`}</td><td><span class="pill ${c}">${l}</span></td>${ws?`<td><button type="button" class="mini" data-artmv="${esc(a.id)}">Mouvement</button><button type="button" class="mini" data-arted="${esc(a.id)}">Modifier</button></td>`:""}</tr>`;
+    return `<tr><td><button type="button" class="link" data-artfi="${esc(a.id)}"><b>${esc(a.nom)}</b></button>${a.lieu?`<div class="small muted">${esc(a.lieu)}</div>`:""}</td><td class="small">${esc(a.categorie||"")}</td><td class="r num"><b>${qfmt(s.qty)}</b> <span class="small muted">${esc(a.unite||"")}</span></td><td class="r num">${+a.seuil?qfmt(a.seuil):"·"}</td><td class="r num">${+a.prixAchat?fm(+a.prixAchat):"·"}</td><td class="r num">${fm(Math.max(0,s.qty)*(+a.prixAchat||0))}</td><td class="small num">${s.cnt?`${fdate(s.cnt)}${s.since?`<div class="small muted">${s.since} mouvement(s) depuis : stock calculé</div>`:""}`:`<span class="muted">jamais</span>${s.last?`<div class="small muted">stock calculé</div>`:""}`}</td><td><span class="pill ${c}">${l}</span></td>${ws?`<td><button type="button" class="mini" data-artmv="${esc(a.id)}">Mouvement</button><button type="button" class="mini" data-arted="${esc(a.id)}">Modifier</button></td>`:""}</tr>`;
   }).join(""):`<tr><td colspan="9" class="muted">${S.articles.length?"Aucun article pour ce filtre.":"Aucun article. Créez-les un par un, ou importez votre liste depuis Excel (bouton « Modèle d'import » pour le format)."}</td></tr>`}</tbody>`;
 }
 function renderMvts(){
@@ -4180,8 +4182,121 @@ $("nfTest").onclick=async()=>{
 $("jWho").addEventListener("change",renderJournal); $("jAct").addEventListener("change",renderJournal); $("jQ").addEventListener("input",renderJournal);
 
 /* ---------- version de l'application ---------- */
-const APP_VERSION="19.5", APP_DATE="2026-12-01";
+
+/* ================= v19.6 : achats et consommation, fiche article ================= */
+// Achats = réceptions de stock (lues sur les tickets et factures), prix TTC payés
+function achatRows(){
+  const ix=coSupplierIndex(), A=new Map(S.articles.map(a=>[a.id,a]));
+  return S.mouvements.filter(m=>m.type==="entree"&&+m.qte>0).map(m=>{
+    const f=String(m.fournisseur||"").replace(/\s+/g," ").trim(), k=f?strip(f):"~", a=A.get(m.article);
+    return {m,a,art:m.article,nom:a?a.nom:(m.articleNom||"?"),cat:a?a.categorie||"":"",date:String(m.date||""),q:+m.qte||0,pu:+m.pu||0,val:round2((+m.qte||0)*(+m.pu||0)),fk:k,fl:f?(ix.label.get(k)||f):"Magasin non précisé",ev:m.evenement?eventKey(m.evenement).parent:"",ecr:m.ecriture||""};
+  }).sort((x,y)=>x.date.localeCompare(y.date));
+}
+const dayDiff=(a,b)=>(Date.parse(a)-Date.parse(b))/864e5;
+// prix d'il y a environ un an (achat le plus proche de « dernier achat − 365 j », au moins 300 j avant)
+function priceTrend(rows){
+  const p=rows.filter(r=>r.pu>0); if(p.length<2)return null;
+  const last=p[p.length-1], old=p.filter(r=>dayDiff(last.date,r.date)>=300);
+  if(!old.length)return null;
+  const o=old.reduce((b,r)=>Math.abs(dayDiff(last.date,r.date)-365)<Math.abs(dayDiff(last.date,b.date)-365)?r:b);
+  return {avant:o.pu,apres:last.pu,d:o.pu?(last.pu-o.pu)/o.pu:0,de:o.date,a:last.date};
+}
+const convivesOf=n=>{const z=resaTot(resaOf(n));return (+z.ad||0)+(+z.en||0);};
+const median=v=>{if(!v.length)return null;const s=v.slice().sort((a,b)=>a-b),i=s.length>>1;return s.length%2?s[i]:(s[i-1]+s[i])/2;};
+let ACH={an:"",ev:"",cat:"",mag:""};
+function renderAchats(){
+  const all=achatRows(), years=[...new Set(all.map(r=>r.date.slice(0,4)).filter(Boolean))].sort().reverse();
+  if(ACH.an===""&&years.length)ACH.an=years[0];
+  const sel=(id,first,vals,cur,lbl)=>{$(id).innerHTML=`<option value="">${first}</option>`+vals.map(v=>`<option value="${esc(v[0])}" ${v[0]===cur?"selected":""}>${esc(v[1])}</option>`).join("");};
+  sel("acAn","Toutes les années",years.map(y=>[y,y]),ACH.an);
+  sel("acEv","Tous les événements",[...new Set(all.map(r=>r.ev).filter(Boolean))].sort().map(n=>[n,n]),ACH.ev);
+  sel("acCat","Toutes les catégories",[...new Set(all.map(r=>r.cat).filter(Boolean))].sort().map(c=>[c,c]),ACH.cat);
+  const mags=new Map(all.map(r=>[r.fk,r.fl])); sel("acMag","Tous les magasins",[...mags].sort((a,b)=>a[1].localeCompare(b[1],"fr")),ACH.mag);
+  const rs=all.filter(r=>(!ACH.an||r.date.startsWith(ACH.an))&&(!ACH.ev||r.ev===ACH.ev)&&(!ACH.cat||r.cat===ACH.cat)&&(!ACH.mag||r.fk===ACH.mag));
+  const tot=sumOf(rs,r=>r.val), docs=new Set(rs.map(r=>r.ecr).filter(Boolean));
+  // boissons par convive : événements filtrés ayant des convives
+  const evs=[...new Set(rs.map(r=>r.ev).filter(Boolean))].filter(n=>convivesOf(n)>0);
+  const bois=sumOf(rs.filter(r=>evs.includes(r.ev)&&/boisson/i.test(r.cat)),r=>r.val), conv=sumOf(evs,convivesOf);
+  // évolution des prix : médiane des articles achetés il y a un an et récemment
+  const byArt=new Map(); for(const r of all){if(ACH.cat&&r.cat!==ACH.cat)continue;if(ACH.mag&&r.fk!==ACH.mag)continue;(byArt.get(r.art)||byArt.set(r.art,[]).get(r.art)).push(r);}
+  const trends=[...byArt].map(([id,l])=>({id,nom:l[0].nom,t:priceTrend(l)})).filter(x=>x.t);
+  const med=median(trends.map(x=>x.t.d));
+  $("acTiles").innerHTML=`
+    <div class="tile acc"><h3>Dépensé en achats</h3><div class="v">${fm(tot)}</div><div class="s">${rs.length} ligne(s) d'articles</div></div>
+    <div class="tile"><h3>Tickets et factures détaillés</h3><div class="v">${docs.size}</div><div class="s">rattachés à une opération du cahier</div></div>
+    <div class="tile"><h3>Boissons par convive</h3><div class="v">${conv?fm(bois/conv):"·"}</div><div class="s">${conv?`${evs.length} événement(s), ${conv} convives`:"réservations à relier"}</div></div>
+    <div class="tile"><h3>Évolution des prix sur 1 an</h3><div class="v ${med==null?"muted":med>0.005?"neg":med<-0.005?"pos":""}">${med==null?"·":(med>0?"+":"")+pct(med)}</div><div class="s">${trends.length?`médiane de ${trends.length} article(s)`:"il faut un an d'achats"}</div></div>`;
+  // dépenses par magasin
+  const bm=new Map(); for(const r of rs){const x=bm.get(r.fk)||{l:r.fl,v:0,n:new Set()};x.v+=r.val;x.n.add(r.ecr||r.date);bm.set(r.fk,x);}
+  $("acMags").innerHTML=`<thead><tr><th>Magasin</th><th class="r">Montant</th><th class="r">Part</th><th class="r">Achats</th></tr></thead><tbody>${[...bm.values()].sort((a,b)=>b.v-a.v).map(x=>`<tr><td>${esc(x.l)}</td><td class="r num">${fm(x.v)}</td><td class="r num">${tot?pct(x.v/tot):"·"}</td><td class="r num">${x.n.size}</td></tr>`).join("")||`<tr><td colspan="4" class="muted">Aucun achat sur cette période.</td></tr>`}</tbody>`;
+  // prix qui augmentent
+  const up=trends.filter(x=>x.t.d>0.005).sort((a,b)=>b.t.d-a.t.d).slice(0,10);
+  $("acUp").innerHTML=`<thead><tr><th>Article</th><th class="r">Avant</th><th class="r">Maintenant</th><th class="r">Écart</th></tr></thead><tbody>${up.map(x=>`<tr><td><button type="button" class="link" data-artfi="${esc(x.id)}">${esc(x.nom)}</button></td><td class="r num">${fm(x.t.avant)}<div class="small muted">${fdate(x.t.de)}</div></td><td class="r num">${fm(x.t.apres)}<div class="small muted">${fdate(x.t.a)}</div></td><td class="r num neg">+${pct(x.t.d)}</td></tr>`).join("")||`<tr><td colspan="4" class="muted">Aucune hausse repérée (il faut des achats du même article à un an d'écart).</td></tr>`}</tbody>`;
+  // meilleur magasin par article : dernier prix dans chaque magasin, économie sur les quantités des 12 derniers mois
+  const best=[]; const y1=new Date(Date.now()-365*864e5).toISOString().slice(0,10);
+  for(const [id,l] of byArt){
+    const last=new Map(); for(const r of l)if(r.pu>0&&r.fk!=="~")last.set(r.fk,r);
+    if(last.size<2)continue;
+    const c=[...last.values()].sort((a,b)=>a.pu-b.pu)[0];
+    const eco=sumOf(l.filter(r=>r.date>=y1&&r.fk!==c.fk&&r.pu>c.pu),r=>(r.pu-c.pu)*r.q);
+    best.push({id,nom:l[0].nom,c,eco,n:last.size});
+  }
+  best.sort((a,b)=>b.eco-a.eco);
+  $("acBest").innerHTML=`<thead><tr><th>Article</th><th>Moins cher chez</th><th class="r">Dernier prix</th><th class="r">Économie possible</th></tr></thead><tbody>${best.slice(0,10).map(x=>`<tr><td><button type="button" class="link" data-artfi="${esc(x.id)}">${esc(x.nom)}</button><div class="small muted">acheté dans ${x.n} magasins</div></td><td>${esc(x.c.fl)}</td><td class="r num">${fm(x.c.pu)}</td><td class="r num">${x.eco>0.005?fm(x.eco)+" / an":"·"}</td></tr>`).join("")||`<tr><td colspan="4" class="muted">Aucun article acheté dans deux magasins différents.</td></tr>`}</tbody>`;
+  // achats par convive d'une édition à l'autre (familles d'événements)
+  const fams=new Map(); for(const r of all){if(!r.ev||(ACH.cat&&r.cat!==ACH.cat))continue;const f=famOf(r.ev);const g=fams.get(f)||new Map();g.set(r.ev,(g.get(r.ev)||0)+r.val);fams.set(f,g);}
+  const famRows=[...fams].map(([f,g])=>{const eds=[...g].map(([n,v])=>({n,y:yearOf(n)||0,v,c:convivesOf(n)})).sort((a,b)=>a.y-b.y).slice(-2);return {f,eds};}).filter(x=>x.eds.length);
+  $("acConv").innerHTML=`<thead><tr><th>Événement</th><th class="r">Édition précédente</th><th class="r">Dernière édition</th><th class="r">Écart</th></tr></thead><tbody>${famRows.map(({f,eds})=>{const pc=e=>e&&e.c?e.v/e.c:null, a=eds.length>1?eds[0]:null, z=eds[eds.length-1], pa=pc(a), pz=pc(z);
+    const cell=(e,p)=>e?`${p!=null?fm(p)+" / convive":"·"}<div class="small muted">${esc(e.n)} · ${fm(e.v)}${e.c?` · ${e.c} convives`:""}</div>`:"·";
+    return `<tr><td>${esc(f)}</td><td class="r num">${cell(a,pa)}</td><td class="r num">${cell(z,pz)}</td><td class="r num ${pa&&pz?(pz>pa?"neg":"pos"):""}">${pa&&pz?(pz>pa?"+":"")+pct((pz-pa)/pa):"·"}</td></tr>`;}).join("")||`<tr><td colspan="4" class="muted">Aucun achat rattaché à un événement.</td></tr>`}</tbody>`;
+}
+["acAn","acEv","acCat","acMag"].forEach(id=>$(id).addEventListener("change",e=>{ACH[{acAn:"an",acEv:"ev",acCat:"cat",acMag:"mag"}[id]]=e.target.value;renderAchats();}));
+
+// fiche article
+let AF=null;
+function openArtFiche(id){
+  const a=S.articles.find(x=>x.id===id); if(!a)return; AF=id;
+  const rs=achatRows().filter(r=>r.art===id), s=stockState().get(id)||{qty:0}, last=rs.filter(r=>r.pu>0).pop(), t=priceTrend(rs);
+  const eans=Object.entries(P().ticketMap||{}).filter(([k,v])=>v===id&&k.startsWith("ean:")).map(([k])=>k.slice(4));
+  const four=coFourOf(a), y=today().slice(0,4);
+  const evs=[...new Set(S.mouvements.filter(m=>m.article===id&&m.evenement).map(m=>eventKey(m.evenement).parent))].sort((p,q)=>(yearOf(q)||0)-(yearOf(p)||0)||p.localeCompare(q));
+  const cons=evs.map(n=>{const c=consoOf(n).get(id), ach=(achatsOf(n).get(id)||{conso:0}).conso, cv=convivesOf(n), est=S.mouvements.some(m=>m.article===id&&m.estime&&m.evenement&&eventKey(m.evenement).parent===n);return {n,c:c?Math.max(0,c.conso):0,ach,cv,est};});
+  const consY=sumOf(cons.filter(x=>String(yearOf(x.n)||"")===y),x=>x.c), nY=cons.filter(x=>String(yearOf(x.n)||"")===y&&x.c>0).length;
+  const prevOf=n=>{const f=famOf(n),yy=yearOf(n)||0;return cons.filter(x=>famOf(x.n)===f&&(yearOf(x.n)||0)<yy).sort((p,q)=>(yearOf(q.n)||0)-(yearOf(p.n)||0))[0];};
+  const pu=last?last.pu:(+a.prixAchat||0);
+  const docOf=r=>{const e=r.ecr&&S.ecr.concat(S.aregler).find(z=>z.id===r.ecr);const pc=e&&(e.pieces||[])[0];return pc?`<a href="${esc(pc.u)}" target="_blank" rel="noopener">${esc((pc.n||"Justificatif").slice(0,28))}</a>`:e?`<span class="small muted">${esc((e.designation||"").slice(0,30))}</span>`:"·";};
+  const mags=new Map(); for(const r of rs){if(!(r.pu>0))continue;const x=mags.get(r.fk)||{l:r.fl,last:0,sum:0,q:0,n:0};x.last=r.pu;x.sum+=r.val;x.q+=r.q;x.n++;mags.set(r.fk,x);}
+  $("afBody").innerHTML=`<div class="row between"><div><h2 style="margin:0">${esc(a.nom)}</h2><div class="small muted">${[a.categorie,four&&"acheté chez "+four,+a.colisage>1&&"par "+qfmt(a.colisage),eans.length&&"code-barres "+eans.join(", ")].filter(Boolean).map(esc).join(" · ")}</div></div>${canStock()?`<button type="button" class="mini" data-arted="${esc(id)}">Modifier l'article</button>`:""}</div>
+    <div class="tiles">
+      <div class="tile acc"><h3>En réserve</h3><div class="v">${qfmt(s.qty)} <span class="small">${esc(a.unite||"")}</span></div><div class="s">${s.cnt?"compté le "+fdate(s.cnt)+(s.since?", calculé depuis":""):"jamais compté : calculé"}${+a.seuil?" · seuil "+qfmt(a.seuil):""}</div></div>
+      <div class="tile"><h3>Dernier prix payé</h3><div class="v">${last?fm(last.pu):"·"}</div><div class="s">${last?`${esc(last.fl)} · ${fdate(last.date)}`:"aucun achat enregistré"}</div></div>
+      <div class="tile"><h3>Évolution sur 1 an</h3><div class="v ${t?(t.d>0.005?"neg":t.d<-0.005?"pos":""):"muted"}">${t?(t.d>0?"+":"")+pct(t.d):"·"}</div><div class="s">${rs.length?"prix moyen "+fm(sumOf(rs,r=>r.val)/(sumOf(rs,r=>r.q)||1)):"·"}</div></div>
+      <div class="tile"><h3>Consommé en ${y}</h3><div class="v">${qfmt(consY)}</div><div class="s">sur ${nY} événement(s)${cons.some(x=>x.est)?" · estimé":""}</div></div></div>
+    <h3>Achats</h3><div class="scroll" style="max-height:30vh;overflow-y:auto"><table><thead><tr><th>Date</th><th>Magasin</th><th>Événement</th><th class="r">Qté</th><th class="r">Prix TTC</th><th>Justificatif</th></tr></thead><tbody>${rs.slice().reverse().map(r=>`<tr><td class="num small">${fdate(r.date)}</td><td>${esc(r.fl)}</td><td class="small">${esc(r.ev||"")}</td><td class="r num">${qfmt(r.q)}</td><td class="r num">${r.pu?fm(r.pu):"·"}</td><td class="small">${docOf(r)}</td></tr>`).join("")||`<tr><td colspan="6" class="muted">Aucun achat enregistré.</td></tr>`}</tbody></table></div>
+    ${mags.size?`<h3>Comparer les magasins</h3><div class="scroll"><table><thead><tr><th>Magasin</th><th class="r">Dernier prix</th><th class="r">Prix moyen</th><th class="r">Achats</th></tr></thead><tbody>${[...mags.values()].sort((p,q)=>p.last-q.last).map(x=>`<tr><td>${esc(x.l)}</td><td class="r num">${fm(x.last)}</td><td class="r num">${fm(x.sum/(x.q||1))}</td><td class="r num">${x.n}</td></tr>`).join("")}</tbody></table></div>`:""}
+    <h3>Consommation par événement</h3><div class="scroll"><table><thead><tr><th>Événement</th><th class="r">Acheté</th><th class="r">Consommé</th><th class="r">Convives</th><th class="r">Par convive</th><th class="r">Coût</th><th class="r">Édition précédente</th></tr></thead><tbody>${cons.map(x=>{const p=prevOf(x.n);return `<tr><td>${esc(x.n)}</td><td class="r num">${x.ach?qfmt(x.ach):"·"}</td><td class="r num">${x.c?qfmt(x.c):"·"}${x.est?` <span class="pill neutral">estimé</span>`:""}</td><td class="r num">${x.cv||"·"}</td><td class="r num">${x.cv&&x.c?qfmt(Math.round(x.c/x.cv*100)/100):"·"}</td><td class="r num">${x.c&&pu?fm(x.c*pu):"·"}</td><td class="r num small">${p&&p.c?`${qfmt(p.c)} en ${esc(String(yearOf(p.n)||p.n))}`:"·"}</td></tr>`;}).join("")||`<tr><td colspan="7" class="muted">Pas encore utilisé à un événement.</td></tr>`}</tbody></table></div>`;
+  if(!$("dlgAF").open)$("dlgAF").showModal();
+}
+document.addEventListener("click",e=>{const t=e.target.closest("[data-artfi]");if(t){e.preventDefault();openArtFiche(t.dataset.artfi);}});
+$("dlgAF").addEventListener("click",e=>{if(e.target.closest("[data-arted]"))$("dlgAF").close();});
+
+// Résultat : marge globale de la buvette (les ventes par produit ne sont pas comptées)
+function renderBuvMarge(e){
+  const cv=e?convivesOf(e.name):0; if(cv&&$("evTiles"))$("evTiles").insertAdjacentHTML("beforeend",`<div class="tile"><h3>Par convive</h3><div class="v ${cls(e.res)}">${sg(e.res/cv)}</div><div class="s">résultat pour ${cv} convives</div></div>`);
+  const el=$("evBuv"); if(!el)return;
+  const rec=(e&&e.recCat["Buvette & caisse"])||0, dep=(e&&e.depCat["Boissons"])||0;
+  el.hidden=!(rec>0||dep>0); if(el.hidden)return;
+  const m=rec-dep;
+  el.innerHTML=`<h2>Buvette : marge globale</h2><table><tbody>
+    <tr><td>Recettes de la buvette</td><td class="r num">${fm(rec)}</td></tr>
+    <tr><td>Boissons achetées pour l'événement</td><td class="r num">${fm(dep)}</td></tr>
+    <tr class="total"><td>Marge</td><td class="r num ${cls(m)}">${sg(m)}${rec>0?` · ${pct(m/rec)}`:""}</td></tr></tbody></table>
+    <p class="small muted" style="margin:0">Les ventes par produit ne sont pas comptées : la marge est calculée sur le total. Les boissons restées en réserve ne sont pas déduites.</p>`;
+}
+
+const APP_VERSION="19.6", APP_DATE="2026-12-01";
 const CHANGELOG=[
+  ["19.6","2026-12-01",["Refonte, étape 6 : écran « Achats et consommation » (Stock) calculé à partir des tickets et factures lus : dépenses par magasin, prix qui augmentent, magasin le moins cher par article, achats par convive d'une édition à l'autre.","Fiche article (clic sur un article) : stock et date de comptage, dernier prix, évolution sur un an, achats avec justificatif, comparaison des magasins, consommation par événement.","Résultat d'un événement : marge globale de la buvette (recettes de la buvette moins boissons achetées) ; l'analyse par produit et le mode soirée ne sont plus proposés."]],
   ["19.5","2026-12-01",["Refonte, étape 5 : Comptes simplifié en 3 vues, Toutes, Sans justificatif et À régler (avec leur nombre).","Bandeau mensuel « Rapprochement à faire » : télécharger la sauvegarde, la déposer à Claude avec le relevé PDF de la banque, puis « Marquer comme fait ».","Le pointage avec un relevé CSV passe dans « Plus » ; plus de sous-onglets sur Comptes."]],
   ["19.4","2026-12-01",["Refonte, étape 4 (fin) : le stock affiche « Compté le » pour chaque article ; après cette date, la quantité est calculée d'après les mouvements.","Inventaire partiel : seuls les articles comptés sont mis à jour, les autres gardent leur stock.","Comptage après un événement : la date du comptage est retenue pour chaque article compté ; la consommation est marquée « estimée » si le stock de départ n'avait jamais été compté.","Courses : calculées par défaut d'après les achats de la dernière édition, moins le stock connu (le calcul d'après le consommé reste au choix)."]],
   ["19.3.1","2026-12-01",["Photos : le document est d'abord joint et lu, puis Gemini lit les articles dans un second temps ; si Gemini ne répond pas, la saisie reste possible et un message clair remplace « Load failed »."]],

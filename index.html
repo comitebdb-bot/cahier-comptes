@@ -111,7 +111,7 @@
   <section class="view" id="v-plus">
     <div class="pgrid">
       <div class="card plist mobonly"><h2>Comptes</h2><a href="#operations">Opérations</a><a href="#rapprochement">Pointage avec un relevé CSV</a></div>
-      <div class="card plist"><h2>Bilans et AG</h2><a href="#synthese">Bilan de l'année</a><a href="#editions">Comparer les éditions</a><a href="#tresorerie">Trésorerie prévisionnelle</a><a href="#presentation">Présentation pour l'AG</a><a href="#controles">Vérifications</a></div>
+      <div class="card plist"><h2>Bilans et AG</h2><a href="#synthese">Bilan de l'année</a><a href="#editions">Comparer les éditions</a><a href="#tresorerie">Trésorerie prévisionnelle</a><a href="#presentation">Présentation pour l'AG</a><a href="#controles">Vérifications</a><a href="#achats">Achats et consommation</a></div>
       <div class="card plist"><h2>Encarts et documents</h2><a href="#encarts">Encarts publicitaires et reçus fiscaux</a><a href="#documents">Documents du Drive</a></div>
       <div class="card plist"><h2>Créer</h2>
         <button type="button" class="w" data-quick="recette">Recette</button>
@@ -162,6 +162,7 @@
         <p class="small muted" style="margin:0">Ratios indicatifs : ils dépendent du libellé des opérations (une facture de courses peut mélanger repas et buvette).</p></div>
       <div class="card"><h2>Moyens d'encaissement</h2><div class="hb" id="evPay"></div><div id="evSubs"></div></div>
     </div>
+    <div class="card" id="evBuv" hidden></div>
     <div class="card" id="caisseCard" hidden>
       <div class="row between"><h2>Caisse de l'événement</h2><span class="small muted" id="cState"></span></div>
       <ol class="steps" id="cSteps">
@@ -172,6 +173,23 @@
       <div class="ceq" id="cTiles"></div>
     </div>
     <div class="card" id="evLinesCard"><h2>Opérations de l'événement</h2><div class="scroll"><table id="evLines"></table></div></div>
+  </section>
+
+  <section class="view" id="v-achats">
+    <div class="card">
+      <p class="small muted" style="margin:0">Calculé à partir des tickets et factures lus (réceptions de stock) : des chiffres fiables, indépendants des comptages.</p>
+      <div class="row"><select id="acAn" aria-label="Année"></select><select id="acEv" aria-label="Événement"></select><select id="acCat" aria-label="Catégorie"></select><select id="acMag" aria-label="Magasin"></select></div>
+      <div class="tiles" id="acTiles"></div>
+    </div>
+    <div class="two">
+      <div class="card"><h2>Dépenses par magasin</h2><div class="scroll"><table id="acMags"></table></div></div>
+      <div class="card"><h2>Prix qui augmentent</h2><div class="scroll"><table id="acUp"></table></div></div>
+    </div>
+    <div class="two">
+      <div class="card"><h2>Magasin le moins cher par article</h2><div class="scroll"><table id="acBest"></table></div><p class="small muted" style="margin:0">Économie possible : ce qu'auraient coûté en moins les achats des 12 derniers mois au dernier prix du magasin le moins cher.</p></div>
+      <div class="card"><h2>Achats par convive, d'une édition à l'autre</h2><div class="scroll"><table id="acConv"></table></div><p class="small muted" style="margin:0">Convives : réservations HelloAsso et fichier Excel reliés à l'événement.</p></div>
+    </div>
+    <p class="small muted">Un clic sur un article ouvre sa fiche : tous ses achats, ses prix par magasin et sa consommation à chaque événement.</p>
   </section>
 
   <section class="view" id="v-editions">
@@ -795,6 +813,7 @@
   <label class="small"><input type="checkbox" id="trFiles" checked> Référencer aussi les fichiers déjà présents (factures, devis, reçus, logos)</label>
   <div class="row" style="justify-content:flex-end"><button type="button" data-close>Annuler</button><button type="submit" class="primary" id="trGo">Relier</button></div>
 </form></dialog>
+<dialog id="dlgAF" class="wide"><div id="afBody"></div><div class="row" style="justify-content:flex-end;margin-top:10px"><button type="button" data-close>Fermer</button></div></dialog>
 <dialog id="dlgEF" class="wide"><form id="fEF">
   <h2>Compléter les fiches des annonceurs</h2>
   <p class="small muted" style="margin:0">Recherche par nom dans l'annuaire officiel des entreprises (SIREN, forme juridique, adresse du siège). Les entreprises de l'Ariège passent en premier.</p>
