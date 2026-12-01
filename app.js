@@ -2287,14 +2287,17 @@ const qfmt=v=>(Math.round((+v||0)*100)/100).toLocaleString("fr-FR");
 let stCat="all", SM={qty:{},pu:{},cat:"all"}, arEditing=null, seEv=null;
 const byOrder=(a,b)=>String(a.date||"").localeCompare(String(b.date||""))||(a.ordre||0)-(b.ordre||0);
 function stockState(){
-  const st=new Map(S.articles.map(a=>[a.id,{qty:0,last:null}]));
+  const st=new Map(S.articles.map(a=>[a.id,{qty:0,last:null,cnt:null,since:0}]));
   for(const m of S.mouvements.slice().sort(byOrder)){
     const s=st.get(m.article); if(!s)continue; const q=+m.qte||0;
     if(m.type==="inventaire")s.qty=q; else s.qty=round2(s.qty+(MVT[m.type]?MVT[m.type][2]:0)*q);
     s.last=m.date;
+    if(isCount(m)){s.cnt=m.date;s.since=0;}else s.since++;   // quantité connue à cette date, puis calculée
   }
   return st;
 }
+// un comptage : inventaire, ou consommation déduite d'un comptage après événement
+const isCount=m=>m.type==="inventaire"||m.compte===true||/^Comptage après /.test(m.note||"");
 const artStatus=(a,q)=>q<=0?["Épuisé","bad"]:(+a.seuil>0&&q<+a.seuil)?["Bas","warn"]:["OK","good"];
 const artSort=(a,b)=>(CATS.indexOf(a.categorie)-CATS.indexOf(b.categorie))||String(a.nom).localeCompare(String(b.nom),"fr");
 function consoOf(name){
@@ -2323,9 +2326,9 @@ function renderStock(){
   const q=strip($("stQ").value), ws=canStock();
   const rows=(stCat==="inactif"?all.filter(a=>a.actif===false):act).filter(a=>(stCat==="all"||stCat==="inactif"||(stCat==="dispo"?qty(a)>0:stCat==="alerte"?(qty(a)<=0||(+a.seuil>0&&qty(a)<+a.seuil)):a.categorie===stCat))&&(!q||strip(a.nom+" "+(a.lieu||"")).includes(q)));
   $("stCount").textContent=`${rows.length} article(s) affiché(s)`;
-  $("stTable").innerHTML=`<thead><tr><th>Article</th><th>Catégorie</th><th class="r">Stock</th><th class="r">Seuil</th><th class="r">Prix d'achat</th><th class="r">Valeur</th><th>Dernier mouvement</th><th>État</th>${ws?"<th></th>":""}</tr></thead><tbody>${rows.length?rows.map(a=>{
+  $("stTable").innerHTML=`<thead><tr><th>Article</th><th>Catégorie</th><th class="r">Stock</th><th class="r">Seuil</th><th class="r">Prix d'achat</th><th class="r">Valeur</th><th>Compté le</th><th>État</th>${ws?"<th></th>":""}</tr></thead><tbody>${rows.length?rows.map(a=>{
     const s=st.get(a.id), [l,c]=artStatus(a,s.qty);
-    return `<tr><td><button type="button" class="link" data-arted="${esc(a.id)}"><b>${esc(a.nom)}</b></button>${a.lieu?`<div class="small muted">${esc(a.lieu)}</div>`:""}</td><td class="small">${esc(a.categorie||"")}</td><td class="r num"><b>${qfmt(s.qty)}</b> <span class="small muted">${esc(a.unite||"")}</span></td><td class="r num">${+a.seuil?qfmt(a.seuil):"·"}</td><td class="r num">${+a.prixAchat?fm(+a.prixAchat):"·"}</td><td class="r num">${fm(Math.max(0,s.qty)*(+a.prixAchat||0))}</td><td class="small num">${s.last?fdate(s.last):"·"}</td><td><span class="pill ${c}">${l}</span></td>${ws?`<td><button type="button" class="mini" data-artmv="${esc(a.id)}">Mouvement</button><button type="button" class="mini" data-arted="${esc(a.id)}">Modifier</button></td>`:""}</tr>`;
+    return `<tr><td><button type="button" class="link" data-arted="${esc(a.id)}"><b>${esc(a.nom)}</b></button>${a.lieu?`<div class="small muted">${esc(a.lieu)}</div>`:""}</td><td class="small">${esc(a.categorie||"")}</td><td class="r num"><b>${qfmt(s.qty)}</b> <span class="small muted">${esc(a.unite||"")}</span></td><td class="r num">${+a.seuil?qfmt(a.seuil):"·"}</td><td class="r num">${+a.prixAchat?fm(+a.prixAchat):"·"}</td><td class="r num">${fm(Math.max(0,s.qty)*(+a.prixAchat||0))}</td><td class="small num">${s.cnt?`${fdate(s.cnt)}${s.since?`<div class="small muted">${s.since} mouvement(s) depuis : stock calculé</div>`:""}`:`<span class="muted">jamais</span>${s.last?`<div class="small muted">stock calculé</div>`:""}`}</td><td><span class="pill ${c}">${l}</span></td>${ws?`<td><button type="button" class="mini" data-artmv="${esc(a.id)}">Mouvement</button><button type="button" class="mini" data-arted="${esc(a.id)}">Modifier</button></td>`:""}</tr>`;
   }).join(""):`<tr><td colspan="9" class="muted">${S.articles.length?"Aucun article pour ce filtre.":"Aucun article. Créez-les un par un, ou importez votre liste depuis Excel (bouton « Modèle d'import » pour le format)."}</td></tr>`}</tbody>`;
 }
 function renderMvts(){
@@ -2338,7 +2341,7 @@ function renderMvts(){
   $("mvTable").innerHTML=`<thead><tr><th>Date</th><th>Opération</th><th>Article</th><th class="r">Quantité</th><th class="r">Prix unit.</th><th class="r">Valeur</th><th>Événement</th><th>Note</th><th>Saisi par</th>${ws?"<th></th>":""}</tr></thead><tbody>${ls.length?ls.map(m=>{
     const t=MVT[m.type]||["?","neutral",0], a=S.articles.find(x=>x.id===m.article)||{}, q=+m.qte||0;
     const qs=m.type==="inventaire"?`= ${qfmt(q)}${m.ecart!=null&&Math.abs(m.ecart)>0.005?` <span class="small ${m.ecart<0?"neg":"pos"}">(${m.ecart>0?"+":""}${qfmt(m.ecart)})</span>`:""}`:`<span class="${t[2]<0?"neg":"pos"}">${t[2]<0?"−":"+"}${qfmt(q)}</span>`;
-    return `<tr><td class="num small">${fdate(m.date)}</td><td><span class="pill ${t[1]}">${t[0]}</span></td><td>${esc(a.nom||m.articleNom||"")} <span class="small muted">${esc(a.unite||"")}</span></td><td class="r num">${qs}</td><td class="r num">${+m.pu?fm(+m.pu):"·"}</td><td class="r num">${+m.pu?fm(q*(+m.pu)):"·"}</td><td class="small">${esc(m.evenement||"")}</td><td class="small muted">${esc(m.note||"")}</td><td class="small muted">${esc(m.par||"")}</td>${ws?`<td><button type="button" class="mini danger" data-mvdel="${esc(m.id)}">Supprimer</button></td>`:""}</tr>`;
+    return `<tr><td class="num small">${fdate(m.date)}</td><td><span class="pill ${t[1]}">${t[0]}</span></td><td>${esc(a.nom||m.articleNom||"")} <span class="small muted">${esc(a.unite||"")}</span></td><td class="r num">${qs}</td><td class="r num">${+m.pu?fm(+m.pu):"·"}</td><td class="r num">${+m.pu?fm(q*(+m.pu)):"·"}</td><td class="small">${esc(m.evenement||"")}</td><td class="small muted">${esc(m.note||"")}${m.estime?` <span class="pill neutral" title="Le stock de départ n'avait jamais été compté">estimée</span>`:""}</td><td class="small muted">${esc(m.par||"")}</td>${ws?`<td><button type="button" class="mini danger" data-mvdel="${esc(m.id)}">Supprimer</button></td>`:""}</tr>`;
   }).join(""):`<tr><td colspan="10" class="muted">Aucun mouvement.</td></tr>`}</tbody>`;
 }
 function prevEditionWithStock(name){
@@ -2390,7 +2393,7 @@ function sSum(){
   const val=sumOf(items,a=>{const q=parseNum(SM.qty[a.id]);const pu=m==="entree"&&SM.pu[a.id]!=null?parseNum(SM.pu[a.id]):(+a.prixAchat||0);return m==="inventaire"?0:m==="comptev"?Math.max(0,stockState().get(a.id).qty-q)*pu:q*pu;});
   const L=m==="entree"&&$("sEcr").value==="lien"&&$("sLien").value?S.ecr.concat(S.aregler).find(e=>e.id===$("sLien").value):null;
   const prev=L?sumOf(S.mouvements.filter(x=>x.ecriture===L.id),x=>(+x.qte||0)*(+x.pu||0)):0, ec=L?round2(+L.depense-prev-val):0;
-  $("sSum").textContent=`${items.length} article(s) ${m==="comptev"?"compté(s) · consommation estimée":"saisi(s) ·"}${m!=="inventaire"?` valeur ${fm(val)}`:""}${L?` · opération ${fm(+L.depense)}${prev?` (déjà en stock : ${fm(prev)})`:""} · ${Math.abs(ec)<0.01?"le compte est bon":ec>0?`reste ${fm(ec)} non détaillé`:`dépasse de ${fm(-ec)}`}`:""}`;
+  $("sSum").textContent=`${items.length} article(s) ${m==="comptev"?"compté(s) · consommation estimée":m==="inventaire"?"compté(s) : les autres articles gardent leur stock":"saisi(s) ·"}${m!=="inventaire"?` valeur ${fm(val)}`:""}${L?` · opération ${fm(+L.depense)}${prev?` (déjà en stock : ${fm(prev)})`:""} · ${Math.abs(ec)<0.01?"le compte est bon":ec>0?`reste ${fm(ec)} non détaillé`:`dépasse de ${fm(-ec)}`}`:""}`;
 }
 function renderMvtTable(){
   const m=$("sMode").value, st=stockState(), q=strip($("sQ").value);
@@ -2398,7 +2401,7 @@ function renderMvtTable(){
   $("sCats").innerHTML=[...(SM.only?[["only","Sélection"]]:[]),["all","Tous"],...CATS.map(c=>[c,c])].filter(([k])=>cnt(k)>0).map(([k,l])=>`<button type="button" class="chip ${SM.cat===k?"on":""}" data-scat="${esc(k)}">${esc(l)}</button>`).join("");
   const arts=S.articles.filter(a=>a.actif!==false&&(SM.cat==="all"||(SM.cat==="only"?SM.only&&SM.only.has(a.id):a.categorie===SM.cat))&&(!q||strip(a.nom).includes(q))).sort(artSort);
   const ent=m==="entree"||m==="retfour";
-  $("sTable").innerHTML=`<thead><tr><th>Article</th><th class="r">${m==="comptev"?"Stock attendu":"Stock actuel"}</th><th>${m==="inventaire"||m==="comptev"?"Quantité comptée":"Quantité"}</th>${ent?"<th>Prix d'achat unitaire (€)</th><th class=\"r\">Montant</th>":""}<th class="r">${m==="inventaire"?"Nouveau stock (écart)":m==="comptev"?"Consommé à l'événement":"Stock après"}</th></tr></thead><tbody>${arts.length?arts.map(a=>`<tr><td>${esc(a.nom)} <span class="small muted">${esc(a.unite||"")}</span></td><td class="r num">${qfmt(st.get(a.id).qty)}</td><td><input type="text" inputmode="decimal" data-sq="${esc(a.id)}" value="${esc(SM.qty[a.id]==null?"":SM.qty[a.id])}" aria-label="Quantité ${esc(a.nom)}" style="width:110px"></td>${ent?`<td><input type="text" inputmode="decimal" data-spu="${esc(a.id)}" value="${esc(SM.pu[a.id]!=null?SM.pu[a.id]:dec(a.prixAchat))}" aria-label="Prix d'achat ${esc(a.nom)}" style="width:110px"></td><td class="r num" data-smont="${esc(a.id)}">·</td>`:""}<td class="r num" data-safter="${esc(a.id)}">·</td></tr>`).join(""):`<tr><td colspan="6" class="muted">${S.articles.length?"Aucun article pour ce filtre.":"Créez d'abord vos articles dans l'onglet État du stock."}</td></tr>`}</tbody>`;
+  $("sTable").innerHTML=`<thead><tr><th>Article</th><th class="r">${m==="comptev"?"Stock attendu":"Stock actuel"}</th><th>${m==="inventaire"||m==="comptev"?"Quantité comptée":"Quantité"}</th>${ent?"<th>Prix d'achat unitaire (€)</th><th class=\"r\">Montant</th>":""}<th class="r">${m==="inventaire"?"Nouveau stock (écart)":m==="comptev"?"Consommé à l'événement":"Stock après"}</th></tr></thead><tbody>${arts.length?arts.map(a=>`<tr><td>${esc(a.nom)} <span class="small muted">${esc(a.unite||"")}</span></td><td class="r num">${qfmt(st.get(a.id).qty)}${(m==="inventaire"||m==="comptev")?`<div class="small muted">${st.get(a.id).cnt?"compté le "+fdate(st.get(a.id).cnt):"jamais compté"}</div>`:""}</td><td><input type="text" inputmode="decimal" data-sq="${esc(a.id)}" value="${esc(SM.qty[a.id]==null?"":SM.qty[a.id])}" aria-label="Quantité ${esc(a.nom)}" style="width:110px"></td>${ent?`<td><input type="text" inputmode="decimal" data-spu="${esc(a.id)}" value="${esc(SM.pu[a.id]!=null?SM.pu[a.id]:dec(a.prixAchat))}" aria-label="Prix d'achat ${esc(a.nom)}" style="width:110px"></td><td class="r num" data-smont="${esc(a.id)}">·</td>`:""}<td class="r num" data-safter="${esc(a.id)}">·</td></tr>`).join(""):`<tr><td colspan="6" class="muted">${S.articles.length?"Aucun article pour ce filtre.":"Créez d'abord vos articles dans l'onglet État du stock."}</td></tr>`}</tbody>`;
   arts.forEach(a=>sRowUpdate(a.id)); sSum();
 }
 function openMvt(mode,opt){
@@ -2434,8 +2437,9 @@ $("fS").addEventListener("submit",async ev=>{
     // stock attendu − quantité comptée = consommé à l'événement (sortie) ; s'il y en a plus que prévu : correction par inventaire
     const ops=[], cons=[], plus=[]; let i=0;
     for(const x of items){const th=st.get(x.a.id).qty, d=round2(th-x.q);
-      if(d>0.0005){ops.push({t:"set",col:"mouvements",id:store.newId("mouvements"),data:{date,type:"sortie",article:x.a.id,articleNom:x.a.nom,qte:d,pu:round2(+x.a.prixAchat||0),evenement:evt,note:note||"Comptage après l'événement",fournisseur:"",ecriture:"",ecart:null,ordre:Date.now()+i++,par:S.user.nom}});cons.push(`${x.a.nom} ${qfmt(d)}`);}
-      else if(d<-0.0005){ops.push({t:"set",col:"mouvements",id:store.newId("mouvements"),data:{date,type:"inventaire",article:x.a.id,articleNom:x.a.nom,qte:x.q,pu:round2(+x.a.prixAchat||0),evenement:"",note:"Comptage après "+evt+" : plus que prévu",fournisseur:"",ecriture:"",ecart:round2(x.q-th),ordre:Date.now()+i++,par:S.user.nom}});plus.push(`${x.a.nom} +${qfmt(-d)}`);}
+      if(d>0.0005){ops.push({t:"set",col:"mouvements",id:store.newId("mouvements"),data:{date,type:"sortie",article:x.a.id,articleNom:x.a.nom,qte:d,pu:round2(+x.a.prixAchat||0),evenement:evt,note:note||"Comptage après l'événement",compte:true,estime:!st.get(x.a.id).cnt,fournisseur:"",ecriture:"",ecart:null,ordre:Date.now()+i++,par:S.user.nom}});cons.push(`${x.a.nom} ${qfmt(d)}`);}
+      else if(d<-0.0005){ops.push({t:"set",col:"mouvements",id:store.newId("mouvements"),data:{date,type:"inventaire",article:x.a.id,articleNom:x.a.nom,qte:x.q,pu:round2(+x.a.prixAchat||0),evenement:"",note:"Comptage après "+evt+" : plus que prévu",compte:true,fournisseur:"",ecriture:"",ecart:round2(x.q-th),ordre:Date.now()+i++,par:S.user.nom}});plus.push(`${x.a.nom} +${qfmt(-d)}`);}
+      else ops.push({t:"set",col:"mouvements",id:store.newId("mouvements"),data:{date,type:"inventaire",article:x.a.id,articleNom:x.a.nom,qte:x.q,pu:round2(+x.a.prixAchat||0),evenement:"",note:"Comptage après "+evt,compte:true,fournisseur:"",ecriture:"",ecart:0,ordre:Date.now()+i++,par:S.user.nom}}); // rien de consommé : on note seulement la date du comptage
     }
     if(!ops.length)return fail("Le stock compté est identique au stock attendu : rien à enregistrer.");
     const jr=[{action:"Stock",texte:`Comptage après ${evt} du ${fdate(date)} : consommé ${cons.slice(0,15).join(", ")||"rien"}${plus.length?` ; plus que prévu : ${plus.slice(0,10).join(", ")}`:""}`}];
@@ -2580,30 +2584,47 @@ function coFourOf(a){const ix=coSupplierIndex(), k=a.fournisseur?strip(a.fournis
 function coEventsWithConso(exclude){
   const last=new Map();
   for(const m of S.mouvements){
-    if(!m.evenement||!(m.type==="sortie"||m.type==="perte"))continue;
+    if(!m.evenement||!(m.type==="sortie"||m.type==="perte"||m.type==="entree"))continue;
     const n=eventKey(m.evenement).parent; if(n===exclude)continue;
     const d=String(m.date||""); if(!last.has(n)||d>last.get(n))last.set(n,d);
   }
   return [...last].sort((a,b)=>b[1].localeCompare(a[1])||a[0].localeCompare(b[0])).map(x=>x[0]);
 }
+// achats faits pour un événement (réceptions moins retours fournisseur), même format que consoOf
+function achatsOf(name){
+  const per=new Map();
+  for(const m of S.mouvements){
+    if(!m.evenement||eventKey(m.evenement).parent!==name||!(m.type==="entree"||m.type==="retfour"))continue;
+    const a=per.get(m.article)||{conso:0}; a.conso=round2(a.conso+(m.type==="entree"?1:-1)*(+m.qte||0)); per.set(m.article,a);
+  }
+  return per;
+}
+const hasSrc=(n,src)=>S.mouvements.some(m=>m.evenement&&eventKey(m.evenement).parent===n&&(src==="ach"?m.type==="entree":(m.type==="sortie"||m.type==="perte")));
 function coRefOptions(ev){
   const list=coEventsWithConso(ev), fam=famOf(ev), y=yearOf(ev)||9999;
   const eds=list.filter(n=>famOf(n)===fam&&(yearOf(n)||0)<y).sort((a,b)=>(yearOf(b)||0)-(yearOf(a)||0)).slice(0,3);
-  const auto=eds[0]||list[0]||null, o=[];
-  if(auto)o.push(["auto",`${eds[0]?"Dernière édition":"Dernier événement"} : ${auto}`,[auto],"one"]);
-  if(eds.length>1){o.push(["moy",`Moyenne des ${eds.length} dernières éditions`,eds,"moy"]);o.push(["max",`La plus forte des ${eds.length} dernières éditions`,eds,"max"]);}
-  for(const n of list)o.push(["ev:"+n,n,[n],"one"]);
+  const last=eds[0]||list[0]||null, o=[], ed=eds[0]?"dernière édition":"dernier événement";
+  if(last){
+    // par défaut : ce qui a été acheté la dernière fois (le comptage n'est pas toujours fait), sinon le consommé
+    const src=hasSrc(last,"ach")?"ach":"con";
+    o.push(["auto",`${src==="ach"?"Achats":"Consommé"} de la ${ed} : ${last}`,[last],"one",src]);
+  }
+  const ea=eds.filter(n=>hasSrc(n,"ach")), ec=eds.filter(n=>hasSrc(n,"con"));
+  if(ea.length>1)o.push(["amoy",`Achats : moyenne des ${ea.length} dernières éditions`,ea,"moy","ach"]);
+  if(ec.length>1){o.push(["moy",`Consommé : moyenne des ${ec.length} dernières éditions`,ec,"moy","con"]);o.push(["max",`Consommé : la plus forte des ${ec.length} dernières éditions`,ec,"max","con"]);}
+  for(const n of list){if(hasSrc(n,"ach"))o.push(["ach:"+n,"Achats de "+n,[n],"one","ach"]);if(hasSrc(n,"con"))o.push(["ev:"+n,"Consommé à "+n,[n],"one","con"]);}
   return o;
 }
 function coRef(ev,key){
   const o=coRefOptions(ev), r=o.find(x=>x[0]===key)||o[0]; if(!r)return null;
-  const [k,label,evs,mode]=r, per=new Map(), maps=evs.map(consoOf);
+  const [k,label,evs,mode,src]=r, per=new Map(), maps=evs.map(src==="ach"?achatsOf:consoOf);
   const ids=new Set(maps.flatMap(m=>[...m.keys()]));
   for(const id of ids){
     const v=maps.map(m=>Math.max(0,(m.get(id)||{conso:0}).conso)).filter(x=>x>0); if(!v.length)continue;
-    per.set(id,round2(mode==="moy"?v.reduce((s,x)=>s+x,0)/v.length:Math.max(...v)));  // moyenne sur les éditions où l'article a été suivi
+    per.set(id,round2(mode==="moy"?v.reduce((s,x)=>s+x,0)/v.length:Math.max(...v)));  // moyenne sur les éditions où l'article apparaît
   }
-  return {key:k,label:mode==="one"?evs[0]:label,short:mode==="one"?evs[0]:mode==="moy"?`moyenne de ${evs.join(", ")}`:`maximum de ${evs.join(", ")}`,per};
+  const what=src==="ach"?"acheté pour":"consommé à";
+  return {key:k,src,label:mode==="one"?evs[0]:label,short:mode==="one"?`${what} ${evs[0]}`:mode==="moy"?`${what} ${evs.join(", ")} (moyenne)`:`${what} ${evs.join(", ")} (maximum)`,per};
 }
 const CO_MAPS=["qty","excl","add","rep"];
 function coCfg(ev){
@@ -2656,8 +2677,8 @@ function renderCourses(){
   $("coRef").disabled=!opts.length;
   if(document.activeElement!==$("coAdj"))$("coAdj").value=adj?String(adj).replace(".",","):"";
   const nMan=lines.filter(l=>l.manual).length; $("coReset").hidden=!nMan; $("coReset").textContent=`Effacer les quantités modifiées (${nMan})`;
-  $("coTxt").textContent=R?`Prévu = consommé (${R.short})${adj?` ${adj>0?"+":"−"} ${Math.abs(adj)} %`:""}. À acheter = prévu − stock actuel, arrondi au multiple d'achat de l'article. Fournisseur : celui de la fiche article, sinon celui du dernier achat, au dernier prix payé chez lui. « Enregistrer l'achat » ouvre la réception de stock préremplie : corrigez d'après le ticket, la liste se met à jour.`
-    :"Aucun événement passé n'a de sorties de stock : la liste ne reprend que les articles sous leur seuil. Faites les sorties et retours de stock pendant les événements (ou importez les factures en « consommées ») pour que la liste se calcule ensuite toute seule.";
+  $("coTxt").textContent=R?`Prévu = ${R.short}${adj?` ${adj>0?"+":"−"} ${Math.abs(adj)} %`:""}. À acheter = prévu − stock actuel, arrondi au multiple d'achat de l'article. Fournisseur : celui de la fiche article, sinon celui du dernier achat, au dernier prix payé chez lui. « Enregistrer l'achat » ouvre la réception de stock préremplie : corrigez d'après le ticket, la liste se met à jour.`
+    :"Aucun événement passé n'a d'achats ni de sorties de stock enregistrés : la liste ne reprend que les articles sous leur seuil. Faites les sorties et retours de stock pendant les événements (ou importez les factures en « consommées ») pour que la liste se calcule ensuite toute seule.";
   const groups=new Map();
   for(const l of lines){const k=l.fk||"~";if(!groups.has(k))groups.set(k,{key:k,label:l.fl,lines:[]});groups.get(k).lines.push(l);}
   CO_G=[...groups.values()].map(g=>Object.assign(g,{tot:sumOf(g.lines,l=>l.buy*l.pu),n:g.lines.filter(l=>l.buy>0).length}))
@@ -2669,7 +2690,7 @@ function renderCourses(){
     <div class="tile"><h3>Articles à acheter</h3><div class="v">${buys.length}</div><div class="s">sur ${lines.length} suivis pour l'événement</div></div>
     <div class="tile"><h3>Fournisseurs</h3><div class="v">${CO_G.filter(g=>g.n&&g.key!=="~").length}</div><div class="s">${esc(CO_G.filter(g=>g.n&&g.key!=="~").map(g=>g.label).slice(0,4).join(", ")||"·")}</div></div>
     <div class="tile ${none?"bad":""}"><h3>Fournisseur à préciser</h3><div class="v">${none}</div><div class="s">${none?"renseignez-le dans la liste":"tous les articles sont rattachés"}</div></div>`;
-  const all=$("coAll").checked, refH=R?(R.key==="moy"?"Consommé (moyenne)":R.key==="max"?"Consommé (maximum)":`Consommé à ${esc(R.label)}`):"Seuil";
+  const all=$("coAll").checked, refH=R?(R.src==="ach"?(R.key==="amoy"?"Acheté (moyenne)":`Acheté pour ${esc(R.label)}`):R.key==="moy"?"Consommé (moyenne)":R.key==="max"?"Consommé (maximum)":`Consommé à ${esc(R.label)}`):"Seuil";
   const vis=CO_G.map((g,i)=>({g,i,ls:g.lines.filter(l=>all||l.buy>0)})).filter(x=>x.ls.length);
   $("coGroups").innerHTML=vis.length?vis.map(({g,i,ls})=>`<div class="card co-g"><div class="row between"><h2>${esc(g.label)} <span class="small muted">· ${g.n} article(s)${g.tot?` · ≈ ${fm(g.tot)}`:""}</span></h2>
     <div class="row co-act">${g.n?`<button type="button" class="mini" data-cocopy="${i}">Copier</button>${navigator.share?`<button type="button" class="mini" data-coshare="${i}">Partager</button>`:""}${ws?`<button type="button" class="mini primary" data-corec="${i}">Enregistrer l'achat</button>`:""}`:""}</div></div>
@@ -2688,7 +2709,7 @@ function renderCourses(){
 
 }
 function coText(g){return `${g.label}${g.tot?` (≈ ${fm(g.tot)})`:""}\n`+g.lines.filter(l=>l.buy>0).map(l=>`- ${l.a.nom} : ${qfmt(l.buy)} ${l.a.unite||""}`.trim()).join("\n");}
-function coHead(){const {R,adj}=coPlan(coEv);return `Courses pour ${coEv}${R?` (d'après ${R.short}${adj?`, ${adj>0?"+":"−"}${Math.abs(adj)} %`:""})`:""}`;}
+function coHead(){const {R,adj}=coPlan(coEv);return `Courses pour ${coEv}${R?` (d'après ce qui a été ${R.short}${adj?`, ${adj>0?"+":"−"}${Math.abs(adj)} %`:""})`:""}`;}
 $("coSel").addEventListener("change",e=>{coEv=e.target.value;renderCourses();});
 $("coRef").addEventListener("change",e=>{const o=e.target.selectedOptions[0];coSave({ref:e.target.value},`Courses ${coEv} : calcul d'après ${o?o.textContent:e.target.value}`);});
 $("coAdj").addEventListener("change",e=>{const v=round2(parseNum(e.target.value));coSave({adj:v},`Courses ${coEv} : ajustement de la fréquentation ${v>0?"+":""}${v} %`);});
@@ -3114,7 +3135,7 @@ function renderPreparer(name){
   $("prepGrid").innerHTML=
     card("Budget",pill(pr!=null,"fait","à faire"),`<p class="muted" style="margin:0">${pr!=null?`Résultat prévu : <b>${sg(pr)}</b>`:"Pas encore de budget pour cet événement."}</p>`,`<a href="${ficheHash(name,"budget")}">${pr!=null?"Modifier le budget":"Préparer le budget"}</a>`)
    +card("Réservations",pill(r.ad+r.en>0,"en cours","aucune"),`<p style="margin:0"><b style="font-size:28px;font-family:var(--display)">${qfmt(r.ad+r.en)}</b> <span class="muted">repas réservés${r.ad+r.en?` (${qfmt(r.ad)} adultes, ${qfmt(r.en)} enfants)`:""}</span></p><p class="small muted" style="margin:0">${[rr.ha?"HelloAsso":"",rr.xl?"fichier Excel du Drive":""].filter(Boolean).join(" · ")||"HelloAsso et fichier Excel à relier"}</p>`,`<a href="${ficheHash(name,"resa")}">Réservations</a>`)
-   +card("Courses",pill(!buys.length&&co&&co.lines.length,"rien à acheter",buys.length?"à faire":"à préparer"),`<p class="small muted" style="margin:0">${co&&co.R?`D'après ${esc(co.R.short)}, moins le stock connu.`:"Pas encore d'édition précédente avec des achats ou des sorties de stock."}</p>${[...byF].slice(0,4).map(([f,g])=>`<div class="row between small"><span>${esc(f)} · ${g.n} article(s)</span><b>${g.t?fm(g.t):""}</b></div>`).join("")}`,`<a href="${ficheHash(name,"courses")}">Voir la liste de courses</a>`)
+   +card("Courses",pill(!buys.length&&co&&co.lines.length,"rien à acheter",buys.length?"à faire":"à préparer"),`<p class="small muted" style="margin:0">${co&&co.R?`D'après ce qui a été ${esc(co.R.short)}, moins le stock connu.`:"Pas encore d'édition précédente avec des achats ou des sorties de stock."}</p>${[...byF].slice(0,4).map(([f,g])=>`<div class="row between small"><span>${esc(f)} · ${g.n} article(s)</span><b>${g.t?fm(g.t):""}</b></div>`).join("")}`,`<a href="${ficheHash(name,"courses")}">Voir la liste de courses</a>`)
    +card("Fond de caisse",pill(c.fonds>0,"sorti","la veille"),`<p class="small muted" style="margin:0">${c.fonds>0?`${fm(c.fonds)} retirés pour l'événement.`:"Retrait à la banque, puis répartition par caisse (repas, buvette)."}</p>`,w?`<button type="button" data-fond="${esc(name)}">${c.fonds>0?"Ajouter un fond de caisse":"Préparer le fond de caisse"}</button>`:"");
 }
 function renderPlus(){
@@ -4136,8 +4157,9 @@ $("nfTest").onclick=async()=>{
 $("jWho").addEventListener("change",renderJournal); $("jAct").addEventListener("change",renderJournal); $("jQ").addEventListener("input",renderJournal);
 
 /* ---------- version de l'application ---------- */
-const APP_VERSION="19.3.1", APP_DATE="2026-12-01";
+const APP_VERSION="19.4", APP_DATE="2026-12-01";
 const CHANGELOG=[
+  ["19.4","2026-12-01",["Refonte, étape 4 (fin) : le stock affiche « Compté le » pour chaque article ; après cette date, la quantité est calculée d'après les mouvements.","Inventaire partiel : seuls les articles comptés sont mis à jour, les autres gardent leur stock.","Comptage après un événement : la date du comptage est retenue pour chaque article compté ; la consommation est marquée « estimée » si le stock de départ n'avait jamais été compté.","Courses : calculées par défaut d'après les achats de la dernière édition, moins le stock connu (le calcul d'après le consommé reste au choix)."]],
   ["19.3.1","2026-12-01",["Photos : le document est d'abord joint et lu, puis Gemini lit les articles dans un second temps ; si Gemini ne répond pas, la saisie reste possible et un message clair remplace « Load failed »."]],
   ["19.3","2026-12-01",["Refonte, étape 4 : les photos de tickets et de factures sont lues par Gemini (gratuit) : fournisseur, date, total, paiement et chaque ligne d'article avec son code-barres.","Les PDF restent lus par le texte exact du document ; si les lignes ne collent pas au total, Gemini relit le document.","Contrôle affiché : la somme des lignes doit égaler le total du ticket.","Entrée en stock d'une facture : « Dépense déjà payée » proposé par défaut (paiement par virement)."]],
   ["19.2","2026-12-01",["Refonte, étape 3 : la fiche d'un événement se lit en 3 temps, Préparer, Clôturer et Résultat, chacun avec ses onglets ; elle s'ouvre sur le temps en cours.","Préparer : résumé du budget, des réservations, des courses par magasin et du fond de caisse.","Clôturer : liste de 4 étapes cochées automatiquement (recettes, justificatifs, comptage du stock, dépôt des espèces), avec un bouton pour chacune.","Accueil : l'événement à clôturer indique ce qu'il reste à faire ; le mode soirée n'est plus proposé."]],
