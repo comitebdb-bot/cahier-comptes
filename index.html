@@ -1344,6 +1344,7 @@ tr.dayh td span{float:right}
   </div>
   <div class="field"><label for="eCom">Commentaire, n° de chèque, lien de la pièce</label><input type="text" id="eCom"></div>
   <div class="field"><label>Pièces jointes (facture, devis, ticket)</label><div class="docbox"><div class="pieces" id="ePieces"></div><div class="row"><button type="button" class="mini" id="eAddPiece">+ Joindre une pièce</button></div></div></div>
+  <div class="field" id="eStockF" hidden><label>Articles achetés (stock)</label><div class="docbox"><p class="small muted" style="margin:0" id="eStockS"></p><div class="row"><button type="button" class="mini" id="eStock">Entrer les articles en stock</button></div></div></div>
   <label class="small"><input type="checkbox" id="ePt"> Opération vérifiée (vue sur le relevé bancaire)</label>
   <label class="small"><input type="checkbox" id="eAR"> Pas encore payée : dépense à régler, hors du cahier jusqu'au paiement</label>
   <label class="small" id="eFraisL"><input type="checkbox" id="eFrais" checked> Ajouter aussi les frais de virement (<span id="eFraisM"></span>)</label>
@@ -1772,7 +1773,9 @@ tr.dayh td span{float:right}
     <div class="field"><label for="sEcr">Côté argent</label><select id="sEcr">
       <option value="aregler">Dépense à régler : pas encore payée, elle n'entre pas dans le cahier</option>
       <option value="payee">Dépense déjà payée : crée l'opération dans le cahier</option>
+      <option value="lien">Déjà saisie dans le cahier : rattacher à l'opération existante</option>
       <option value="non">Rien côté argent (don, stock déjà payé, facture saisie à part)</option></select></div>
+    <div class="field" id="sLienF" hidden><label for="sLien">Opération du cahier</label><select id="sLien"></select></div>
     <div class="grid5">
       <div class="field sPayF"><label for="sAcc">Compte</label><select id="sAcc"><option value="CC">Compte courant</option><option value="LA">Livret A</option></select></div>
       <div class="field sPayF"><label for="sType">Paiement</label><select id="sType"></select></div>
@@ -2925,7 +2928,7 @@ function openEcriture(id,preset){
   $("eType").innerHTML=typeOptions(e.type||"Virement");
   $("ePoste").innerHTML=posteOptions("",e.poste||"");
   $("eCom").value=e.commentaire||""; $("ePt").checked=!!e.pointe; $("eAR").checked=isAR(e); $("eFrais").checked=true;
-  ePieces=JSON.parse(JSON.stringify(e.pieces||[]));if($("ePieces"))renderEPieces();
+  ePieces=JSON.parse(JSON.stringify(e.pieces||[]));if($("ePieces"))renderEPieces(); eStockUI();
   $("eDel").hidden=$("eDup").hidden=!editing; $("eNext").hidden=!!editing; $("eErr").hidden=true;
   const seen=new Set(), des=[];
   for(const x of S.ecr.slice().sort((a,b)=>String(b.date||"").localeCompare(String(a.date||"")))){const k=strip(x.designation);if(k&&!seen.has(k)){seen.add(k);des.push(x.designation);}if(des.length>=400)break;}
@@ -2983,6 +2986,33 @@ $("eDel").onclick=async()=>{
       flashUndo("Opération supprimée.",()=>run(store.commit([{t:"set",col:"ecritures",id:e.id,data}],{action:"Création",texte:"Suppression annulée : "+resume(e)}),"Opération rétablie."));
     }
 };
+/* v18.2 : d'une dépense du cahier vers le stock (articles achetés rattachés à l'opération) */
+function eStockUI(){
+  const e=editing, ok=!!e&&canStock()&&(+e.depense||0)>0;
+  $("eStockF").hidden=!ok; if(!ok)return;
+  const ms=S.mouvements.filter(m=>m.ecriture===e.id), val=round2(sumOf(ms,m=>(+m.qte||0)*(+m.pu||0)));
+  $("eStockS").textContent=ms.length?`${ms.length} article(s) entré(s) en stock pour ${fm(val)}${Math.abs(val-(+e.depense))>=0.01?` sur ${fm(+e.depense)}`:" : le compte est bon"}.`
+    :"Aucun article rattaché : entrez ce qui a été acheté pour mettre le stock et la liste de courses à jour, sans créer de nouvelle dépense.";
+  $("eStock").textContent=ms.length?"Compléter les articles":"Entrer les articles en stock";
+}
+function coGuessSupplier(des){
+  const d=strip(des||""); let best="";
+  for(const f of coSuppliers()){const k=strip(f);if(k.length>=2&&new RegExp(`(^|[^a-z0-9])${k.replace(/[.*+?^${}()|[\]\\]/g,"\\$&")}([^a-z0-9]|$)`).test(d)&&k.length>strip(best).length)best=f;}
+  return best||String(des||"").split(/\s[-–]\s/)[0].trim();
+}
+$("eStock").onclick=()=>{
+  const e=editing; if(!e)return;
+  const ev=e.evenement?eventKey(e.evenement).parent:"", four=coGuessSupplier(e.designation), opt={evt:ev,date:e.date,note:four,lien:e.id};
+  // pré-remplissage avec la liste de courses de l'événement pour ce fournisseur (si rien n'est encore rattaché)
+  if(ev&&!S.mouvements.some(m=>m.ecriture===e.id)){
+    try{const k=strip(four), ls=coPlan(ev).lines.filter(l=>l.buy>0&&l.fk&&l.fk===k);
+      if(ls.length){opt.qty=Object.fromEntries(ls.map(l=>[l.a.id,String(l.buy).replace(".",",")]));opt.pu=Object.fromEntries(ls.map(l=>[l.a.id,dec(l.pu)]));opt.only=new Set(ls.map(l=>l.a.id));}
+    }catch(err){}
+  }
+  $("dlgE").close(); openMvt("entree",opt);
+  if(opt.only)flash(`Liste de courses ${four} reprise : corrigez d'après le ticket. « Tous » pour ajouter d'autres articles.`);
+};
+
 $("bNew").onclick=()=>openEcriture(null);
 $("bTransfer").onclick=()=>{$("tDate").value=today();$("tAmt").value="";$("tErr").hidden=true;$("dlgT").showModal();};
 $("fT").addEventListener("submit",async ev=>{
@@ -4056,7 +4086,9 @@ function sRowUpdate(id){
 function sSum(){
   const m=$("sMode").value, items=S.articles.filter(a=>String(SM.qty[a.id]==null?"":SM.qty[a.id]).trim()!=="");
   const val=sumOf(items,a=>{const q=parseNum(SM.qty[a.id]);const pu=m==="entree"&&SM.pu[a.id]!=null?parseNum(SM.pu[a.id]):(+a.prixAchat||0);return m==="inventaire"?0:q*pu;});
-  $("sSum").textContent=`${items.length} article(s) saisi(s)${m!=="inventaire"?` · valeur ${fm(val)}`:""}`;
+  const L=m==="entree"&&$("sEcr").value==="lien"&&$("sLien").value?S.ecr.concat(S.aregler).find(e=>e.id===$("sLien").value):null;
+  const prev=L?sumOf(S.mouvements.filter(x=>x.ecriture===L.id),x=>(+x.qte||0)*(+x.pu||0)):0, ec=L?round2(+L.depense-prev-val):0;
+  $("sSum").textContent=`${items.length} article(s) saisi(s)${m!=="inventaire"?` · valeur ${fm(val)}`:""}${L?` · opération ${fm(+L.depense)}${prev?` (déjà en stock : ${fm(prev)})`:""} · ${Math.abs(ec)<0.01?"le compte est bon":ec>0?`reste ${fm(ec)} non détaillé`:`dépasse de ${fm(-ec)}`}`:""}`;
 }
 function renderMvtTable(){
   const m=$("sMode").value, st=stockState(), q=strip($("sQ").value);
@@ -4068,14 +4100,24 @@ function renderMvtTable(){
   arts.forEach(a=>sRowUpdate(a.id)); sSum();
 }
 function openMvt(mode,opt){
-  opt=opt||{}; SM={qty:Object.assign({},opt.qty||{}),pu:Object.assign({},opt.pu||{}),cat:opt.only?"only":"all",only:opt.only||null};
-  $("sMode").value=mode; $("sDate").value=today(); setEv($("sEvt"),opt.evt||"",today()); $("sNote").value=opt.note||""; $("sQ").value=opt.q||"";
-  $("sType").innerHTML=typeOptions("Virement"); $("sAcc").value="CC"; $("sDes").value=opt.des||""; $("sEcr").value="aregler"; sEcrUI(); $("sErr").hidden=true;
+  opt=opt||{}; SM={qty:Object.assign({},opt.qty||{}),pu:Object.assign({},opt.pu||{}),cat:opt.only?"only":"all",only:opt.only||null,lien:opt.lien||""};
+  $("sMode").value=mode; $("sDate").value=opt.date||today(); setEv($("sEvt"),opt.evt||"",today()); $("sNote").value=opt.note||""; $("sQ").value=opt.q||"";
+  $("sType").innerHTML=typeOptions("Virement"); $("sAcc").value="CC"; $("sDes").value=opt.des||""; $("sEcr").value=opt.lien?"lien":"aregler"; sEcrUI(); $("sErr").hidden=true;
   sModeUI(); renderMvtTable(); $("dlgS").showModal();
 }
 $("sMode").addEventListener("change",()=>{sModeUI();renderMvtTable();});
-function sEcrUI(){const v=$("sEcr").value;document.querySelectorAll("#sCahier .sPayF").forEach(x=>x.hidden=v!=="payee");$("sDes").closest(".field").hidden=v==="non";}
+function sEcrUI(){const v=$("sEcr").value;document.querySelectorAll("#sCahier .sPayF").forEach(x=>x.hidden=v!=="payee");$("sDes").closest(".field").hidden=v==="non"||v==="lien";$("sLienF").hidden=v!=="lien";if(v==="lien")sLienFill();sSum();}
 $("sEcr").addEventListener("change",sEcrUI);
+// opérations de dépense proposées au rattachement : celles de l'événement choisi (sinon les 90 derniers jours), payées ou à régler
+function sLienFill(){
+  const evRaw=$("sEvt").value, ev=evRaw&&evRaw!=="__new"?evRaw:"", cur=SM.lien||$("sLien").value, lim=new Date(Date.now()-90*864e5).toISOString().slice(0,10);
+  const all=S.ecr.concat(S.aregler).filter(e=>(+e.depense||0)>0&&(e.id===cur||(ev?eventKey(e.evenement||"").parent===ev:String(e.date||"")>=lim)))
+    .sort((a,b)=>String(b.date||"").localeCompare(String(a.date||"")));
+  const n=id=>S.mouvements.filter(m=>m.ecriture===id).length;
+  $("sLien").innerHTML=all.length?all.map(e=>`<option value="${esc(e.id)}" ${e.id===cur?"selected":""}>${fdate(e.date)} · ${esc(e.designation||"")} · ${fm(+e.depense)}${isAR(e)?" · à régler":""}${n(e.id)?` · ${n(e.id)} article(s) déjà en stock`:""}</option>`).join(""):`<option value="">Aucune dépense${ev?" pour cet événement":" récente"} dans le cahier</option>`;
+}
+$("sLien").addEventListener("change",()=>{SM.lien=$("sLien").value;sSum();});
+$("sEvt").addEventListener("change",()=>{if($("sEcr").value==="lien")sLienFill();});
 $("sQ").addEventListener("input",renderMvtTable);
 $("sTable").addEventListener("input",e=>{const t=e.target;if(t.dataset.sq){SM.qty[t.dataset.sq]=t.value;sRowUpdate(t.dataset.sq);sSum();}if(t.dataset.spu){SM.pu[t.dataset.spu]=t.value;sRowUpdate(t.dataset.spu);sSum();}});
 $("fS").addEventListener("submit",async ev=>{
@@ -4085,11 +4127,13 @@ $("fS").addEventListener("submit",async ev=>{
   const items=S.articles.filter(a=>String(SM.qty[a.id]==null?"":SM.qty[a.id]).trim()!=="").map(a=>({a,q:round2(parseNum(SM.qty[a.id])),pu:m==="entree"&&SM.pu[a.id]!=null&&String(SM.pu[a.id]).trim()!==""?round2(parseNum(SM.pu[a.id])):round2(+a.prixAchat||0)})).filter(x=>m==="inventaire"?x.q>=0:x.q>0);
   if(!items.length)return fail("Saisissez au moins une quantité.");
   if((m==="sortie"||m==="retour")&&!evt)return fail("Choisissez l'événement.");
-  const ecrMode=$("sEcr").value, mkEcr=m==="entree"&&canWrite()&&ecrMode!=="non", ar=ecrMode==="aregler";
+  const ecrMode=$("sEcr").value, lien=m==="entree"&&ecrMode==="lien"?$("sLien").value:"", mkEcr=m==="entree"&&canWrite()&&ecrMode!=="non"&&ecrMode!=="lien", ar=ecrMode==="aregler";
+  if(m==="entree"&&ecrMode==="lien"&&!lien)return fail("Choisissez l'opération du cahier à laquelle rattacher ces articles, ou une autre option « Côté argent ».");
   if(mkEcr&&!evt)return fail(`Pour enregistrer la dépense${ar?" à régler":""}, choisissez l'événement auquel elle se rattache, ou choisissez « Rien côté argent ».`);
-  const ops=items.map((x,i)=>({t:"set",col:"mouvements",id:store.newId("mouvements"),data:{date,type:m,article:x.a.id,articleNom:x.a.nom,qte:x.q,pu:x.pu,evenement:m==="inventaire"?"":evt,note,fournisseur:m==="entree"||m==="retfour"?note:"",ecart:m==="inventaire"?round2(x.q-st.get(x.a.id).qty):null,ordre:Date.now()+i,par:S.user.nom}}));
+  const ops=items.map((x,i)=>({t:"set",col:"mouvements",id:store.newId("mouvements"),data:{date,type:m,article:x.a.id,articleNom:x.a.nom,qte:x.q,pu:x.pu,evenement:m==="inventaire"?"":evt,note,fournisseur:m==="entree"||m==="retfour"?note:"",ecriture:lien,ecart:m==="inventaire"?round2(x.q-st.get(x.a.id).qty):null,ordre:Date.now()+i,par:S.user.nom}}));
   if(m==="entree")items.filter(x=>x.pu>0&&Math.abs(x.pu-(+x.a.prixAchat||0))>0.0001).forEach(x=>ops.push({t:"update",col:"articles",id:x.a.id,data:{prixAchat:x.pu}}));
-  const jr=[{action:"Stock",texte:`${MODE_LBL[m]} du ${fdate(date)}${evt?" · "+evt:""}${note?" · "+note:""} : `+items.slice(0,15).map(x=>`${x.a.nom} ${qfmt(x.q)}`).join(", ")+(items.length>15?"…":"")}];
+  const lienE=lien?S.ecr.concat(S.aregler).find(e=>e.id===lien):null;
+  const jr=[{action:"Stock",texte:`${MODE_LBL[m]} du ${fdate(date)}${evt?" · "+evt:""}${note?" · "+note:""}${lienE?` · rattachée à « ${lienE.designation} » (${fm(+lienE.depense)})`:""} : `+items.slice(0,15).map(x=>`${x.a.nom} ${qfmt(x.q)}`).join(", ")+(items.length>15?"…":"")}];
   if(mkEcr){
     const groups=new Map(); items.forEach(x=>{const p=CAT_POSTE[x.a.categorie]||"Divers";if(!groups.has(p))groups.set(p,[]);groups.get(p).push(x);});
     let i=0; const lot=ar?store.newId("ecritures"):"";
@@ -5698,8 +5742,9 @@ $("nfTest").onclick=async()=>{
 $("jWho").addEventListener("change",renderJournal); $("jAct").addEventListener("change",renderJournal); $("jQ").addEventListener("input",renderJournal);
 
 /* ---------- version de l'application ---------- */
-const APP_VERSION="18.1", APP_DATE="2026-12-01";
+const APP_VERSION="18.2", APP_DATE="2026-12-01";
 const CHANGELOG=[
+  ["18.2","2026-12-01",["Dépense déjà saisie : bouton « Entrer les articles en stock » dans la fiche de l'opération, qui reprend la liste de courses du fournisseur et rattache les articles à l'opération sans créer de nouvelle dépense.","Réception de stock : option « Déjà saisie dans le cahier » pour rattacher les articles à une dépense existante, avec contrôle du montant (le compte est bon / reste à détailler)."]],
   ["18.1","2026-12-01",["Pièces jointes : si le script Google du comité n'est pas encore à jour, l'envoi passe par le Drive comme avant au lieu d'échouer, avec un message clair."]],
   ["18.0","2026-11-30",["Dépenses « à régler » : une réception de stock crée par défaut une dépense à régler, qui n'entre ni dans les opérations, ni dans les soldes, ni dans les bilans tant qu'elle n'est pas payée.","Bloc « À régler » dans Opérations et dans la vue d'ensemble de l'événement : bouton « Payée » (date, compte, moyen de paiement, montant réel) et « C'est celle-ci » quand le paiement est déjà arrivé par l'import du relevé.","Réception de stock : choix « à régler », « déjà payée » ou « rien côté argent ».","Fiche opération : case « Pas encore payée » pour sortir une opération du cahier."]],
   ["17.2","2026-11-26",["Filtre « En stock » / « Épuisés » : onglet Articles du stock, tableau des articles en stock et choix d'un article dans la liste de courses (le tableau des articles en stock de la liste de courses n'affiche par défaut que les articles disponibles)."]],
