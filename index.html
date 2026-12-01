@@ -2970,7 +2970,7 @@ async function saveE(next){
   }
   const ok=await run(store.commit(ops,jr),data.statut?(editing&&!isAR(editing)?"Opération sortie du cahier : elle est dans « À régler ».":"Dépense à régler enregistrée (hors cahier)."):editing&&isAR(editing)?"Dépense payée : elle entre dans le cahier.":editing?"Opération modifiée.":ops.length>1?"Opération et frais de virement enregistrés.":"Opération enregistrée.");
   if(!ok)return;
-  const opId=editing?editing.id:ops[0].id, toStock=!next&&!rec&&data.ticketLignes&&canStock()&&!S.mouvements.some(x=>x.ecriture===opId);
+  const opId=editing?editing.id:ops[0].id, toStock=!next&&!rec&&(data.ticketLignes||data.ticketTexte)&&canStock()&&!S.mouvements.some(x=>x.ecriture===opId);
   if(next)openEcriture(null,{compte:data.compte,date:data.date,evenement:data.evenement,type:data.type});
   else $("dlgE").close();
   if(toStock){openMvt("entree",{evt:eventKey(data.evenement).parent,date:data.date,note:coGuessSupplier(data.designation),lien:opId,ticket:data.ticketLignes,ticketTexte:data.ticketTexte||""});flash("Articles du ticket : vérifiez les associations puis enregistrez (ou Annuler pour ne rien entrer en stock).");}
@@ -5814,8 +5814,9 @@ $("nfTest").onclick=async()=>{
 $("jWho").addEventListener("change",renderJournal); $("jAct").addEventListener("change",renderJournal); $("jQ").addEventListener("input",renderJournal);
 
 /* ---------- version de l'application ---------- */
-const APP_VERSION="18.5", APP_DATE="2026-12-01";
+const APP_VERSION="18.6", APP_DATE="2026-12-01";
 const CHANGELOG=[
+  ["18.6","2026-12-01",["Scan d'un ticket : nombre de lignes d'articles lues affiché, et lien « Copier le texte lu » directement sous le bouton de scan."]],
   ["18.5","2026-12-01",["Dépense déjà saisie : bouton « Scanner le ticket pour lire les articles » dans la fiche de l'opération (le montant, la date et l'intitulé déjà saisis ne sont pas modifiés)."]],
   ["18.4","2026-12-01",["Lecture des tickets : les mentions légales (capital, SAS, RCS…) et les montants supérieurs au total ne sont plus pris pour des articles.","Réception depuis un ticket : bouton « Copier le texte lu par le scan » pour vérifier ce que la reconnaissance a lu."]],
   ["18.3","2026-12-01",["Scan d'un ticket : les lignes d'articles sont lues et, à l'enregistrement de la dépense, proposées pour le stock (réception rattachée à la dépense, sans nouvelle dépense).","Chaque ligne du ticket est associée à un article du stock (à vérifier ou à ignorer) ; les associations choisies sont retenues pour les tickets suivants."]],
@@ -6536,11 +6537,13 @@ async function scanTicket(file){
     }
     $("eDes").dispatchEvent(new Event("input",{bubbles:true}));
     if(j.fichier){ePieces.push({n:j.fichier.nom,u:j.fichier.url,id:j.fichier.id,m:j.fichier.mime,t:"facture",d:today()});renderEPieces();}
-    st.className="msg ok"; st.textContent=(done.length?`Lu : ${done.join(" · ")}${r.sur===false?" (montant à vérifier)":""}. Vérifiez avant d'enregistrer ; le document est joint.`:"Aucun montant reconnu : complétez à la main. Le document est joint.")+(eTicket&&canStock()?` ${eTicket.length} ligne(s) d'articles lues : à l'enregistrement, elles vous seront proposées pour le stock.`:"");
+    if(!isNew){st.className="msg ok";st.innerHTML=(eTicket?`Ticket lu : <b>${eTicket.length} ligne(s) d'articles</b> reconnue(s). Enregistrez : elles vous seront proposées pour le stock.`:"Ticket lu, mais aucune ligne d'article reconnue.")+` <button type="button" class="link small" data-etktxt>Copier le texte lu</button>`;}
+    else{st.className="msg ok"; st.textContent=(done.length?`Lu : ${done.join(" · ")}${r.sur===false?" (montant à vérifier)":""}. Vérifiez avant d'enregistrer ; le document est joint.`:"Aucun montant reconnu : complétez à la main. Le document est joint.")+(eTicket&&canStock()?` ${eTicket.length} ligne(s) d'articles lues : à l'enregistrement, elles vous seront proposées pour le stock.`:""); if(eTicketTxt)st.innerHTML=esc(st.textContent)+` <button type="button" class="link small" data-etktxt>Copier le texte lu</button>`;}
     if(renderEvChips)renderEvChips();
   }catch(e){st.className="msg err";st.textContent=e.message||String(e);}
 }
 $("eScan").onclick=()=>$("eScanF").click();
+$("eScanS").addEventListener("click",e=>{if(e.target.closest("[data-etktxt]"))copyText(eTicketTxt||"(texte vide : le scan n'a rien pu lire)","Texte du ticket copié : collez-le dans la conversation pour améliorer la lecture.");});
 $("eScanF").addEventListener("change",e=>{const f=e.target.files[0];e.target.value="";if(f)scanTicket(f);});
 {const _o=openEcriture;openEcriture=function(id,preset){_o(id,preset);$("eScanS").hidden=true;const e=id&&editing;$("eScan").hidden=!!e&&((+e.recette||0)>0||!canStock());
   const lb=$("eScan").lastChild; if(lb&&lb.nodeType===3)lb.textContent=e?"Scanner le ticket pour lire les articles":"Scanner un ticket ou une facture";};}
