@@ -2957,7 +2957,7 @@ async function saveE(next){
   if(!(amt>0))return fail("Le montant doit être un nombre positif, par exemple 125,50.");
   const rec=$("eRec").checked;
   const data={compte:$("eAcc").value,date:$("eDate").value||null,evenement:evt,designation:$("eDes").value.trim(),recette:rec?amt:0,depense:rec?0:amt,type:$("eType").value,commentaire:$("eCom").value.trim(),pointe:$("ePt").checked&&!$("eAR").checked,poste:$("ePoste").value,pieces:ePieces.slice(),statut:$("eAR").checked?"aregler":""};
-  if(eTicket&&!rec)data.ticketLignes=eTicket.map(l=>({label:l.label,q:l.q,pu:l.pu}));
+  if(eTicket&&!rec)data.ticketLignes=eTicket.map(l=>Object.assign({label:l.label,q:l.q,pu:l.pu},l.ean?{ean:l.ean}:{}));
   if(eTicketTxt&&!rec)data.ticketTexte=eTicketTxt;
   const ops=[], jr=[];
   if(editing){ops.push({t:"update",col:"ecritures",id:editing.id,data});jr.push({action:"Modification",texte:resume(editing)+"  →  "+resume(data)});}
@@ -3016,14 +3016,53 @@ function parseTicketLines(txt,maxTot){
   return out.filter(l=>!(maxTot>0&&l.pu*l.q>maxTot+0.01)&&!/^[^A-Za-zÀ-ÿ]*[A-Za-zÀ-ÿ]{1,4}\W*$/.test(l.label)).filter(l=>{const k=l.label+"|"+l.q+"|"+l.pu;if(seen.has(k)&&out.length<4)return false;seen.add(k);return true;}).slice(0,80);
 }
 const TK_NUM={un:1,une:1,deux:2,trois:3,quatre:4,cinq:5,six:6,sept:7,huit:8,neuf:9,dix:10,douze:12};
-const tkNorm=s=>strip(s).replace(/(\d)[,.](\d)/g,"$1.$2").replace(/[^a-z0-9. ]/g," ").replace(/(\d)\s+(l|cl|ml|g|kg)\b/g,"$1$2").replace(/\s+/g," ").trim().split(" ").map(t=>TK_NUM[t]!=null?String(TK_NUM[t]):t).join(" ");
+const tkNorm=s=>strip(String(s||"").replace(/×/g,"x")).replace(/\blitres?\b/g,"l").replace(/(\d)[,.](\d)/g,"$1.$2").replace(/[^a-z0-9. ]/g," ").replace(/(\d)\s+(l|cl|ml|g|kg)\b/g,"$1$2").replace(/(\d)\s*x\s*(\d)/g,"$1 x $2").replace(/\s+/g," ").trim().split(" ").map(t=>TK_NUM[t]!=null?String(TK_NUM[t]):t).join(" ");
 const tkToks=s=>tkNorm(s).split(" ").filter(t=>t.length>=2||/\d/.test(t)).filter(t=>!/^(de|du|la|le|les|et|en|x)$/.test(t));
+// Factures « en colonnes » (ex. relevé/facture compte client Super U lu par OCR) :
+// bloc des codes EAN, bloc des descriptions, puis une colonne de N nombres par champ (PU HT, remise, PU net, quantité, montant HT, taux TVA…)
+function parseFactureColonnes(txt){
+  const L=String(txt||"").replace(/\r/g,"").split("\n").map(l=>l.replace(/\s+/g," ").trim());
+  const isEanLine=l=>l&&l.split(" ").every(t=>/^\d{8,14}$/.test(t));
+  let i0=L.findIndex(isEanLine); if(i0<0)return null;
+  const eans=[]; let i=i0; while(i<L.length&&(isEanLine(L[i])||!L[i])){if(L[i])eans.push(...L[i].split(" "));i++;}
+  const N=eans.length; if(N<2)return null;
+  const isNum=l=>/^-?\d+(?:[,.]\d+)?$/.test(l);
+  const dStart=i; while(i<L.length&&!isNum(L[i]))i++;
+  const desc=L.slice(dStart,i).filter(Boolean).join(" ");
+  const nums=[]; while(i<L.length&&(isNum(L[i])||!L[i])){if(L[i])nums.push(L[i]);i++;}
+  // découpage des descriptions : une description se termine par sa contenance (75CL, 6X1,75L, 1 LITRE, 125G…)
+  const toks=desc.split(" "), segs=[]; let cur=[];
+  const END=t=>/^\d+(?:[,.]\d+)?(?:CL|ML|L|G|GR|KG)$/i.test(t)||/X\d+(?:[,.]\d+)?(?:CL|ML|L|G|GR|KG)$/i.test(t)||/^(LITRES?|ENTI[ÈE]RE|VRAC|PI[ÈE]CE|KG)$/i.test(t);
+  for(let k=0;k<toks.length;k++){
+    cur.push(toks[k]);
+    if(END(toks[k])){while(k+1<toks.length&&/^(\d+%|OFF|PROMO|LOT)$/i.test(toks[k+1]))cur.push(toks[++k]);segs.push(cur.join(" "));cur=[];}
+  }
+  if(cur.length)segs.push(cur.join(" "));
+  let names=segs.length===N?segs:null;
+  if(names){const by={};for(let k=0;k<N;k++){if(by[eans[k]]&&tkNorm(by[eans[k]])!==tkNorm(names[k])){names=null;break;}by[eans[k]]=names[k];}}
+  // colonnes numériques
+  const n=s=>parseFloat(String(s).replace(",","."));
+  let qi=-1; for(let k=0;k+N<=nums.length;k++){if(nums.slice(k,k+N).every(v=>/^\d+,\d{3}$/.test(v))){qi=k;break;}}
+  if(qi<0)return null;
+  const qty=nums.slice(qi,qi+N).map(n), mt=nums.slice(qi+N,qi+2*N).map(n), tx=nums.slice(qi+2*N,qi+3*N);
+  if(mt.length<N)return null;
+  const rate=k=>{const v=tx[k];return v&&/^\d+\.\d$/.test(v)&&[2.1,5.5,10,20].includes(n(v))?n(v):0;};
+  const ht=nums.slice(Math.max(0,qi-N),qi).map(n); // PU HT net (colonne avant la quantité)
+  const agg=new Map();
+  for(let k=0;k<N;k++){
+    const ttc=(mt[k]||(ht[k]||0)*qty[k])*(1+rate(k)/100), e=eans[k];
+    const x=agg.get(e)||{ean:e,label:names?names[k]:"",q:0,tot:0}; x.q+=qty[k]; x.tot+=ttc; agg.set(e,x);
+  }
+  return [...agg.values()].filter(x=>x.q>0).map(x=>({label:(x.label||"Article").slice(0,80),ean:x.ean,q:Math.round(x.q*1000)/1000,pu:Math.round(x.tot/x.q*100)/100}));
+}
 function tkVol(t){const m=t.match(/^(\d+(?:\.\d+)?)(l|cl|ml|kg|g)?$/);if(!m)return null;const v=+m[1],u=m[2]||"";return u==="cl"?v/100:u==="ml"?v/1000:u==="g"?v/1000:v;}
-function tkMatch(label){
-  const map=P().ticketMap||{}, key=tkNorm(label);
-  if(map[key]&&S.articles.some(a=>a.id===map[key]))return {id:map[key],sure:true};
-  const T=tkToks(label); let best=null, bs=0;
+function tkMatch(label,ean){
+  const map=P().ticketMap||{}, key=tkNorm(label), has=id=>id&&S.articles.some(a=>a.id===id);
+  if(ean&&has(map["ean:"+ean]))return {id:map["ean:"+ean],sure:true};
+  if(has(map[key]))return {id:map[key],sure:true};
+  const T=tkToks(label), mul=s=>{const m=tkNorm(s).match(/(?:^| )(\d+) x \d/);return m?+m[1]:0;}, tm=mul(label); let best=null, bs=0;
   for(const a of S.articles.filter(a=>a.actif!==false)){
+    if(mul(a.nom)!==tm)continue; // pack de 6 ≠ bouteille seule
     const A=tkToks(a.nom); if(!A.length)continue; let hit=0, numA=0, numHit=0;
     for(const t of A){
       const vt=tkVol(t); if(vt!=null)numA++;
@@ -3046,7 +3085,7 @@ function renderTk(){
   const el=$("sTicket"); if(!TK||!TK.length){el.hidden=!TK_TXT;el.innerHTML=TK_TXT?`<p class="small" style="margin:0">Aucune ligne d'article reconnue sur le ticket. ${tkTxtHtml()}</p>`:"";return;}
   el.hidden=false;
   const arts=S.articles.filter(a=>a.actif!==false).sort(artSort), ok=TK.filter(l=>l.art).length;
-  el.innerHTML=`<details ${ok<TK.length?"open":""}><summary class="small"><b>Lu sur le ticket : ${TK.length} ligne(s)</b> · ${ok} reconnue(s)${ok<TK.length?` · <span class="neg">${TK.length-ok} à associer ou ignorer</span>`:""}</summary>
+  el.innerHTML=`<details ${ok<TK.length?"open":""}><summary class="small"><b>Lu sur le ticket : ${TK.length} ligne(s) · ${fm(sumOf(TK,l=>l.q*l.pu))}</b> · ${ok} reconnue(s)${ok<TK.length?` · <span class="neg">${TK.length-ok} à associer ou ignorer</span>`:""}</summary>
     <div class="scroll" style="max-height:32vh;overflow-y:auto"><table><thead><tr><th>Ligne du ticket</th><th class="r">Qté</th><th class="r">Prix u.</th><th>Article du stock</th></tr></thead><tbody>${TK.map((l,i)=>`<tr><td class="small">${esc(l.label)}</td><td class="r num">${qfmt(l.q)}</td><td class="r num">${fm(l.pu)}</td>
       <td><select data-tk="${i}" aria-label="Article pour ${esc(l.label)}" style="max-width:260px"><option value="">— ignorer (hors stock) —</option>${arts.map(a=>`<option value="${esc(a.id)}" ${a.id===l.art?"selected":""}>${esc(a.nom)}</option>`).join("")}</select>${l.art&&!l.sure?` <span class="pill neutral">à vérifier</span>`:""}</td></tr>`).join("")}</tbody></table></div>
     <p class="small muted" style="margin:0">Vos choix sont retenus : la prochaine fois, la même ligne de ticket sera reconnue directement. ${tkTxtHtml()}</p></details>`;
@@ -4173,7 +4212,7 @@ function openMvt(mode,opt){
   opt=opt||{}; SM={qty:Object.assign({},opt.qty||{}),pu:Object.assign({},opt.pu||{}),cat:opt.only?"only":"all",only:opt.only||null,lien:opt.lien||""};
   $("sMode").value=mode; $("sDate").value=opt.date||today(); setEv($("sEvt"),opt.evt||"",today()); $("sNote").value=opt.note||""; $("sQ").value=opt.q||"";
   $("sType").innerHTML=typeOptions("Virement"); $("sAcc").value="CC"; $("sDes").value=opt.des||""; $("sEcr").value=opt.lien?"lien":"aregler"; sEcrUI();
-  TK_TXT=opt.ticketTexte||""; TK=opt.ticket&&opt.ticket.length?opt.ticket.map(l=>{const m=tkMatch(l.label);return Object.assign({},l,{art:m?m.id:"",sure:!!(m&&m.sure)});}):null; if(TK){TK.ids=[];tkApply();} renderTk(); $("sErr").hidden=true;
+  TK_TXT=opt.ticketTexte||""; TK=opt.ticket&&opt.ticket.length?opt.ticket.map(l=>{const m=tkMatch(l.label,l.ean);return Object.assign({},l,{art:m?m.id:"",sure:!!(m&&m.sure)});}):null; if(TK){TK.ids=[];tkApply();} renderTk(); $("sErr").hidden=true;
   sModeUI(); renderMvtTable(); $("dlgS").showModal();
 }
 $("sMode").addEventListener("change",()=>{sModeUI();renderMvtTable();});
@@ -4214,7 +4253,7 @@ $("fS").addEventListener("submit",async ev=>{
       ops.push(opNewEcr(d,i++)); jr.push({action:"Création",texte:(ar?"À régler : ":"")+resume(d)});
     }
   }
-  if(TK&&m==="entree"){const map=Object.assign({},P().ticketMap||{});let ch=0;TK.forEach(l=>{if(l.art&&SM.qty[l.art]!=null&&String(SM.qty[l.art]).trim()!==""){const k=tkNorm(l.label);if(k&&map[k]!==l.art){map[k]=l.art;ch++;}}});if(ch)ops.push({t:"merge",col:"parametres",id:"general",data:{ticketMap:map}});}
+  if(TK&&m==="entree"){const map=Object.assign({},P().ticketMap||{});let ch=0;TK.forEach(l=>{if(l.art&&SM.qty[l.art]!=null&&String(SM.qty[l.art]).trim()!==""){const k=tkNorm(l.label);if(k&&map[k]!==l.art){map[k]=l.art;ch++;}if(l.ean&&map["ean:"+l.ean]!==l.art){map["ean:"+l.ean]=l.art;ch++;}}});if(ch)ops.push({t:"merge",col:"parametres",id:"general",data:{ticketMap:map}});}
   if(await run(store.commit(ops,jr),`${MODE_LBL[m]} enregistrée : ${items.length} article(s).`)){$("dlgS").close();TK=null;}
 });
 $("stIn").onclick=()=>openMvt("entree"); $("stOut").onclick=()=>openMvt("sortie"); $("stRet").onclick=()=>openMvt("retour"); $("stInv").onclick=()=>openMvt("inventaire"); $("stLoss").onclick=()=>openMvt("perte");
@@ -5814,8 +5853,9 @@ $("nfTest").onclick=async()=>{
 $("jWho").addEventListener("change",renderJournal); $("jAct").addEventListener("change",renderJournal); $("jQ").addEventListener("input",renderJournal);
 
 /* ---------- version de l'application ---------- */
-const APP_VERSION="18.6", APP_DATE="2026-12-01";
+const APP_VERSION="18.7", APP_DATE="2026-12-01";
 const CHANGELOG=[
+  ["18.7","2026-12-01",["Lecture des factures Super U (relevé compte client) : articles, quantités et prix TTC lus par colonnes, regroupés par code-barres ; les associations sont retenues par code-barres.","Packs (6 × 1,75 L, 20 × 25 cl) distingués des bouteilles à l'unité."]],
   ["18.6","2026-12-01",["Scan d'un ticket : nombre de lignes d'articles lues affiché, et lien « Copier le texte lu » directement sous le bouton de scan."]],
   ["18.5","2026-12-01",["Dépense déjà saisie : bouton « Scanner le ticket pour lire les articles » dans la fiche de l'opération (le montant, la date et l'intitulé déjà saisis ne sont pas modifiés)."]],
   ["18.4","2026-12-01",["Lecture des tickets : les mentions légales (capital, SAS, RCS…) et les montants supérieurs au total ne sont plus pris pour des articles.","Réception depuis un ticket : bouton « Copier le texte lu par le scan » pour vérifier ce que la reconnaissance a lu."]],
@@ -6523,7 +6563,7 @@ async function scanTicket(file){
     const evt=$("eEvt").value&&$("eEvt").value!=="__new"?$("eEvt").value:"", dt=$("eDate").value||today();
     const path=evt?[String(yearOf(evt)||dt.slice(0,4)),eventKey(evt).parent]:[dt.slice(0,4),"À classer"];
     const j=await haPost(Object.assign({action:"ocr",garder:true,nom:`${dt} ${f.name}`.replace(/[\\/:*?"<>|]+/g," "),mime:f.type||"image/jpeg",data:b64(await f.arrayBuffer())},folderReq(path)));
-    const r=parseTicket(j.texte), done=[]; eTicketTxt=String(j.texte||"").slice(0,8000); eTicket=parseTicketLines(j.texte,r.montant||parseNum($("eAmt").value)); if(!eTicket.length)eTicket=null;
+    const r=parseTicket(j.texte), done=[]; eTicketTxt=String(j.texte||"").slice(0,8000); eTicket=parseFactureColonnes(j.texte)||parseTicketLines(j.texte,r.montant||parseNum($("eAmt").value)); if(!eTicket.length)eTicket=null;
     const isNew=!editing;
     if(r.montant&&(isNew||!parseNum($("eAmt").value))){$("eAmt").value=dec(r.montant);scanMark("eAmt");done.push(fm(r.montant));}
     if(isNew){$("eDep").checked=true;$("eDep").dispatchEvent(new Event("change",{bubbles:true}));}
