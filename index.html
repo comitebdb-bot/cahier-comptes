@@ -110,7 +110,7 @@
 
   <section class="view" id="v-plus">
     <div class="pgrid">
-      <div class="card plist mobonly"><h2>Comptes</h2><a href="#operations">Opérations</a><a href="#rapprochement">Relevé de banque</a></div>
+      <div class="card plist mobonly"><h2>Comptes</h2><a href="#operations">Opérations</a><a href="#rapprochement">Pointage avec un relevé CSV</a></div>
       <div class="card plist"><h2>Bilans et AG</h2><a href="#synthese">Bilan de l'année</a><a href="#editions">Comparer les éditions</a><a href="#tresorerie">Trésorerie prévisionnelle</a><a href="#presentation">Présentation pour l'AG</a><a href="#controles">Vérifications</a></div>
       <div class="card plist"><h2>Encarts et documents</h2><a href="#encarts">Encarts publicitaires et reçus fiscaux</a><a href="#documents">Documents du Drive</a></div>
       <div class="card plist"><h2>Créer</h2>
@@ -183,17 +183,18 @@
   </section>
 
   <section class="view" id="v-ecritures">
+    <div id="rapBanner" class="msg warn" hidden></div>
     <div id="recBanner" class="msg" hidden></div>
-    <div id="arOps"></div>
-    <div class="card">
+    <div class="card" style="padding:10px 14px"><div class="chips" id="opViews" style="margin:0"></div></div>
+    <div id="arOps" hidden></div>
+    <div class="card" id="lnCard">
       <div class="row between">
         <div class="row"><input type="search" id="q" placeholder="Rechercher (intitulé, commentaire, catégorie…)" aria-label="Rechercher dans les opérations" style="min-width:260px"><button type="button" id="fToggle">Filtrer</button></div>
         <details class="menu"><summary class="btn">Importer / exporter</summary><div class="pop">
           <label class="mi w" for="file">Importer un fichier (historique .xlsx ou relevé .csv)</label>
           <button type="button" id="xXlsx">Sauvegarde Excel (format Google Sheet)</button>
-          <button type="button" id="xCsv">Exporter en CSV</button></div></details>
+          <button type="button" id="xCsv">Exporter en CSV</button><a class="mi" href="#rapprochement">Pointer avec un relevé CSV</a></div></details>
       </div>
-      <div class="chips" id="opViews"></div>
       <div class="row" id="fAdv" hidden>
         <select id="fAcc" aria-label="Filtrer par compte"><option value="">Tous les comptes</option><option value="CC">Compte courant</option><option value="LA">Livret A</option></select>
         <select id="fEv" aria-label="Filtrer par événement"></select>

@@ -522,11 +522,13 @@ function renderEditions(){
 const groupOf=l=>l.kind==="event"?l.parent:l.kind==="interne"?"(Mouvements internes)":"(Hors événements)";
 function fillSelect(sel,first,values){const cur=sel.value;sel.innerHTML=`<option value="">${first}</option>`+values.map(n=>`<option>${esc(n)}</option>`).join("");if(values.includes(cur))sel.value=cur;}
 function renderLines(){
-  renderAR($("arOps"),"");
+  renderRappro();
+  const arv=opView==="ar"; renderAR($("arOps"),""); $("arOps").hidden=!arv; $("lnCard").hidden=arv;
+  if(arv&&!arLots("").length)$("arOps").innerHTML=`<div class="card"><p class="muted" style="margin:0">Aucune dépense à régler.</p></div>`, $("arOps").hidden=false;
   fillSelect($("fEv"),"Tous les événements",[...new Set(M.lines.map(groupOf))].sort());
   fillSelect($("fCat"),"Toutes les catégories",[...new Set(M.lines.map(l=>l.cat))].sort());
   const q=strip($("q").value), acc=$("fAcc").value, ev=$("fEv").value, cat=$("fCat").value, pt=$("fPt").value, du=$("fDu").value, au=$("fAu").value;
-  const ls=M.lines.filter(l=>(!acc||l.acc===acc)&&(!ev||groupOf(l)===ev)&&(!cat||l.cat===cat)&&(!pt||(pt==="oui")===l.pointe)&&(!du||(l.iso&&l.iso>=du))&&(!au||(l.iso&&l.iso<=au))&&(!q||strip(l.des+" "+l.com+" "+l.evt+" "+l.type+" "+l.cat).includes(q))).reverse();
+  const ls=M.lines.filter(l=>(!acc||l.acc===acc)&&(!ev||groupOf(l)===ev)&&(!cat||l.cat===cat)&&(!pt||(pt==="oui")===l.pointe)&&(!du||(l.iso&&l.iso>=du))&&(!au||(l.iso&&l.iso<=au))&&(!q||strip(l.des+" "+l.com+" "+l.evt+" "+l.type+" "+l.cat).includes(q))&&(opView!=="pj"||sansPj(l))).reverse();
   shownIds=ls.map(l=>l.id);
   const ids=new Set(S.ecr.map(e=>e.id)); for(const id of [...SEL]) if(!ids.has(id))SEL.delete(id);
   $("lnCount").textContent=`${ls.length} opérations · recettes ${fm(sumOf(ls,l=>l.rec))} · dépenses ${fm(sumOf(ls,l=>l.dep))}`;
@@ -537,6 +539,26 @@ function renderLines(){
   renderOpViews();
   syncSel();
 }
+// Rapprochement mensuel : sauvegarde Excel + relevé PDF de la banque déposés à Claude, qui renvoie les écarts
+const MOISL=["janvier","février","mars","avril","mai","juin","juillet","août","septembre","octobre","novembre","décembre"];
+function rapproDue(){
+  const d=new Date(), pm=new Date(d.getFullYear(),d.getMonth()-1,1), ym=`${pm.getFullYear()}-${String(pm.getMonth()+1).padStart(2,"0")}`;
+  const last=(P().rappro||{}).mois||"";
+  return last>=ym?null:{ym,label:MOISL[pm.getMonth()]+(pm.getFullYear()!==d.getFullYear()?" "+pm.getFullYear():"")};
+}
+function renderRappro(){
+  const el=$("rapBanner"); if(!el)return; const r=canWrite()?rapproDue():null; el.hidden=!r; if(!r)return;
+  const last=(P().rappro||{}); 
+  el.innerHTML=`<div class="row between"><div><b>Rapprochement de ${esc(r.label)} à faire</b><div class="small">Téléchargez la sauvegarde, puis déposez-la à Claude avec le relevé PDF de la banque : il vous renvoie ce qui manque ou ne correspond pas.${last.mois?` <span class="muted">Dernier fait : ${esc(last.mois)}${last.par?` par ${esc(last.par)}`:""}.</span>`:""}</div></div>
+    <div class="row"><button type="button" class="mini" data-rapsave>Télécharger la sauvegarde</button><button type="button" class="mini primary" data-rapok="${r.ym}">Marquer comme fait</button></div></div>`;
+}
+document.addEventListener("click",async e=>{
+  if(e.target.closest("[data-rapsave]")){exportXlsx();return;}
+  const b=e.target.closest("[data-rapok]"); if(!b)return;
+  const ym=b.dataset.rapok, [y,m]=ym.split("-");
+  if(!await ask(`Le rapprochement de ${MOISL[+m-1]} ${y} est fait : le relevé de la banque correspond au cahier ?`,"Oui, c'est fait"))return;
+  run(store.commit([{t:"merge",col:"parametres",id:"general",data:{rappro:{mois:ym,le:today(),par:S.user.nom}}}],{action:"Comptes",texte:`Rapprochement bancaire de ${MOISL[+m-1]} ${y} fait`}),"Rapprochement noté.");
+});
 function syncSel(){
   const all=$("selAll");
   if(all){const n=shownIds.filter(id=>SEL.has(id)).length;all.checked=n>0&&n===shownIds.length;all.indeterminate=n>0&&n<shownIds.length;}
@@ -971,8 +993,8 @@ $("pNotes").addEventListener("input",e=>{setNotes(e.target.value);renderPres();}
 // Rubriques du menu latéral, sous-onglets et fiche d'événement (#fiche/<onglet>/<événement>).
 const ROUTES={
   accueil:{sec:"accueil",view:"accueil",title:"Accueil"},
-  operations:{sec:"operations",view:"ecritures",title:"Comptes",sub:"ops"},
-  rapprochement:{sec:"operations",view:"rapprochement",title:"Comptes",sub:"ops"},
+  operations:{sec:"operations",view:"ecritures",title:"Comptes"},
+  rapprochement:{sec:"plus",view:"rapprochement",title:"Pointage avec un relevé CSV"},
   evenements:{sec:"evenements",view:"evenements",title:"Événements"},
   stock:{sec:"stock",view:"stock",title:"Stock",sub:"stock"},
   mouvements:{sec:"stock",view:"mouvements",title:"Mouvements de stock",sub:"stock"},
@@ -3173,16 +3195,17 @@ document.addEventListener("click",e=>{
 
 /* ================= opérations : vues rapides ================= */
 let opView="all";
-const OPV=[["all","Toutes"],["np","À vérifier"],["mois","Ce mois"],["cc","Compte courant"],["la","Livret A"],["divers","À classer"]];
+const OPV=[["all","Toutes"],["pj","Sans justificatif"],["ar","À régler"]];
+// dépense sans facture ni ticket (hors virements internes, fonds de caisse, frais et prélèvements bancaires)
+const sansPj=l=>l.dep>0&&!l.fdc&&l.kind!=="interne"&&!/pr[ée]l[eè]vement|frais|commission|cotisation carte/i.test(l.type+" "+l.des)&&!((S.ecr.find(z=>z.id===l.id)||{}).pieces||[]).length;
 function setOpView(v){
   opView=v; $("q").value=""; for(const id of ["fEv","fCat","fAcc","fPt","fDu","fAu"])$(id).value="";
-  if(v==="np")$("fPt").value="non"; else if(v==="mois")$("fDu").value=today().slice(0,8)+"01";
-  else if(v==="cc")$("fAcc").value="CC"; else if(v==="la")$("fAcc").value="LA"; else if(v==="divers"){renderLines();$("fCat").value="Divers";}
   renderLines();
 }
 function renderOpViews(){
   const adv=["fEv","fCat","fAcc","fPt","fDu","fAu"].filter(id=>$(id).value).length;
-  $("opViews").innerHTML=OPV.map(([k,l])=>`<button type="button" class="chip ${k===opView?"on":""}" data-opv="${k}">${l}</button>`).join("")+(opView==="custom"&&adv?`<span class="pill neutral">${adv} filtre(s)</span>`:"");
+  const n={pj:M.lines.filter(sansPj).length,ar:arLots("").length};
+  $("opViews").innerHTML=OPV.map(([k,l])=>`<button type="button" class="chip ${k===opView?"on":""}" data-opv="${k}">${l}${n[k]!=null?` · ${n[k]}`:""}</button>`).join("")+(opView==="custom"&&adv?`<span class="pill neutral">${adv} filtre(s)</span>`:"");
   $("fToggle").classList.toggle("on",!$("fAdv").hidden);
 }
 for(const id of ["fEv","fCat","fAcc","fPt","fDu","fAu"])$(id).addEventListener("change",()=>{opView="custom";renderOpViews();});
@@ -4157,8 +4180,9 @@ $("nfTest").onclick=async()=>{
 $("jWho").addEventListener("change",renderJournal); $("jAct").addEventListener("change",renderJournal); $("jQ").addEventListener("input",renderJournal);
 
 /* ---------- version de l'application ---------- */
-const APP_VERSION="19.4", APP_DATE="2026-12-01";
+const APP_VERSION="19.5", APP_DATE="2026-12-01";
 const CHANGELOG=[
+  ["19.5","2026-12-01",["Refonte, étape 5 : Comptes simplifié en 3 vues, Toutes, Sans justificatif et À régler (avec leur nombre).","Bandeau mensuel « Rapprochement à faire » : télécharger la sauvegarde, la déposer à Claude avec le relevé PDF de la banque, puis « Marquer comme fait ».","Le pointage avec un relevé CSV passe dans « Plus » ; plus de sous-onglets sur Comptes."]],
   ["19.4","2026-12-01",["Refonte, étape 4 (fin) : le stock affiche « Compté le » pour chaque article ; après cette date, la quantité est calculée d'après les mouvements.","Inventaire partiel : seuls les articles comptés sont mis à jour, les autres gardent leur stock.","Comptage après un événement : la date du comptage est retenue pour chaque article compté ; la consommation est marquée « estimée » si le stock de départ n'avait jamais été compté.","Courses : calculées par défaut d'après les achats de la dernière édition, moins le stock connu (le calcul d'après le consommé reste au choix)."]],
   ["19.3.1","2026-12-01",["Photos : le document est d'abord joint et lu, puis Gemini lit les articles dans un second temps ; si Gemini ne répond pas, la saisie reste possible et un message clair remplace « Load failed »."]],
   ["19.3","2026-12-01",["Refonte, étape 4 : les photos de tickets et de factures sont lues par Gemini (gratuit) : fournisseur, date, total, paiement et chaque ligne d'article avec son code-barres.","Les PDF restent lus par le texte exact du document ; si les lignes ne collent pas au total, Gemini relit le document.","Contrôle affiché : la somme des lignes doit égaler le total du ticket.","Entrée en stock d'une facture : « Dépense déjà payée » proposé par défaut (paiement par virement)."]],
