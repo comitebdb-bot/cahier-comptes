@@ -2929,7 +2929,7 @@ function openEcriture(id,preset){
   $("eType").innerHTML=typeOptions(e.type||"Virement");
   $("ePoste").innerHTML=posteOptions("",e.poste||"");
   $("eCom").value=e.commentaire||""; $("ePt").checked=!!e.pointe; $("eAR").checked=isAR(e); $("eFrais").checked=true;
-  ePieces=JSON.parse(JSON.stringify(e.pieces||[]));if($("ePieces"))renderEPieces(); eTicket=editing&&editing.ticketLignes&&editing.ticketLignes.length?editing.ticketLignes:null; eStockUI();
+  ePieces=JSON.parse(JSON.stringify(e.pieces||[]));if($("ePieces"))renderEPieces(); eTicket=editing&&editing.ticketLignes&&editing.ticketLignes.length?editing.ticketLignes:null; eTicketTxt=""; eStockUI();
   $("eDel").hidden=$("eDup").hidden=!editing; $("eNext").hidden=!!editing; $("eErr").hidden=true;
   const seen=new Set(), des=[];
   for(const x of S.ecr.slice().sort((a,b)=>String(b.date||"").localeCompare(String(a.date||"")))){const k=strip(x.designation);if(k&&!seen.has(k)){seen.add(k);des.push(x.designation);}if(des.length>=400)break;}
@@ -2958,6 +2958,7 @@ async function saveE(next){
   const rec=$("eRec").checked;
   const data={compte:$("eAcc").value,date:$("eDate").value||null,evenement:evt,designation:$("eDes").value.trim(),recette:rec?amt:0,depense:rec?0:amt,type:$("eType").value,commentaire:$("eCom").value.trim(),pointe:$("ePt").checked&&!$("eAR").checked,poste:$("ePoste").value,pieces:ePieces.slice(),statut:$("eAR").checked?"aregler":""};
   if(eTicket&&!rec)data.ticketLignes=eTicket.map(l=>({label:l.label,q:l.q,pu:l.pu}));
+  if(eTicketTxt&&!rec)data.ticketTexte=eTicketTxt;
   const ops=[], jr=[];
   if(editing){ops.push({t:"update",col:"ecritures",id:editing.id,data});jr.push({action:"Modification",texte:resume(editing)+"  →  "+resume(data)});}
   else{
@@ -2972,8 +2973,8 @@ async function saveE(next){
   const opId=editing?editing.id:ops[0].id, toStock=!next&&!rec&&data.ticketLignes&&canStock()&&!S.mouvements.some(x=>x.ecriture===opId);
   if(next)openEcriture(null,{compte:data.compte,date:data.date,evenement:data.evenement,type:data.type});
   else $("dlgE").close();
-  if(toStock){openMvt("entree",{evt:eventKey(data.evenement).parent,date:data.date,note:coGuessSupplier(data.designation),lien:opId,ticket:data.ticketLignes});flash("Articles du ticket : vérifiez les associations puis enregistrez (ou Annuler pour ne rien entrer en stock).");}
-  eTicket=null;
+  if(toStock){openMvt("entree",{evt:eventKey(data.evenement).parent,date:data.date,note:coGuessSupplier(data.designation),lien:opId,ticket:data.ticketLignes,ticketTexte:data.ticketTexte||""});flash("Articles du ticket : vérifiez les associations puis enregistrez (ou Annuler pour ne rien entrer en stock).");}
+  eTicket=null; eTicketTxt="";
 }
 $("fE").addEventListener("submit",ev=>{ev.preventDefault();saveE(false);});
 $("eNext").onclick=()=>{if($("fE").reportValidity())saveE(true);};
@@ -2992,10 +2993,10 @@ $("eDel").onclick=async()=>{
     }
 };
 /* ================= v18.3 : lignes d'articles lues sur le ticket ================= */
-let eTicket=null, TK=null;
-function parseTicketLines(txt){
+let eTicket=null, eTicketTxt="", TK=null, TK_TXT="";
+function parseTicketLines(txt,maxTot){
   const L=String(txt||"").replace(/\r/g,"").split("\n").map(l=>l.replace(/\s+/g," ").trim()).filter(Boolean);
-  const STOP=/total|sous.?total|carte|\bcb\b|esp[eè]ce|rendu|tva|\bht\b|\bttc\b|remise|fid[eé]lit|avantage|a payer|à payer|montant|solde|ticket|caisse|merci|siret|t[eé]l[eé]?phone|bon d.?achat|cagnotte|\bpoints?\b|nombre d|nb art|vente|paiement|contactless|sans contact|euros?\b|transaction|auto|banque|^date|^heure/i;
+  const STOP=/total|sous.?total|carte|\bcb\b|esp[eè]ce|rendu|tva|\bht\b|\bttc\b|remise|fid[eé]lit|avantage|a payer|à payer|montant|solde|ticket|caisse|merci|siret|t[eé]l[eé]?phone|bon d.?achat|cagnotte|\bpoints?\b|nombre d|nb art|vente|paiement|contactless|sans contact|euros?\b|transaction|auto|banque|^date|^heure|capital|\bsasu?\b|\bsarl\b|\brcs\b|\bnaf\b|\bape\b|intracom|distribution|magasin|horaires|ouvert|www|http|@/i;
   const n=s=>parseFloat(String(s).replace(",","."));
   const out=[]; let last=null;
   for(const l of L){
@@ -3011,7 +3012,8 @@ function parseTicketLines(txt){
       continue;
     }
   }
-  return out.slice(0,80);
+  const seen=new Set();
+  return out.filter(l=>!(maxTot>0&&l.pu*l.q>maxTot+0.01)&&!/^[^A-Za-zÀ-ÿ]*[A-Za-zÀ-ÿ]{1,4}\W*$/.test(l.label)).filter(l=>{const k=l.label+"|"+l.q+"|"+l.pu;if(seen.has(k)&&out.length<4)return false;seen.add(k);return true;}).slice(0,80);
 }
 const TK_NUM={un:1,une:1,deux:2,trois:3,quatre:4,cinq:5,six:6,sept:7,huit:8,neuf:9,dix:10,douze:12};
 const tkNorm=s=>strip(s).replace(/(\d)[,.](\d)/g,"$1.$2").replace(/[^a-z0-9. ]/g," ").replace(/(\d)\s+(l|cl|ml|g|kg)\b/g,"$1$2").replace(/\s+/g," ").trim().split(" ").map(t=>TK_NUM[t]!=null?String(TK_NUM[t]):t).join(" ");
@@ -3041,14 +3043,16 @@ function tkApply(){ // quantités et prix de la réception d'après les lignes d
   TK.ids=[...by.keys()]; SM.only=new Set([...(SM.only||[]),...by.keys()]); if(by.size&&SM.cat==="all")SM.cat="only";
 }
 function renderTk(){
-  const el=$("sTicket"); if(!TK||!TK.length){el.hidden=true;el.innerHTML="";return;}
+  const el=$("sTicket"); if(!TK||!TK.length){el.hidden=!TK_TXT;el.innerHTML=TK_TXT?`<p class="small" style="margin:0">Aucune ligne d'article reconnue sur le ticket. ${tkTxtHtml()}</p>`:"";return;}
   el.hidden=false;
   const arts=S.articles.filter(a=>a.actif!==false).sort(artSort), ok=TK.filter(l=>l.art).length;
   el.innerHTML=`<details ${ok<TK.length?"open":""}><summary class="small"><b>Lu sur le ticket : ${TK.length} ligne(s)</b> · ${ok} reconnue(s)${ok<TK.length?` · <span class="neg">${TK.length-ok} à associer ou ignorer</span>`:""}</summary>
     <div class="scroll" style="max-height:32vh;overflow-y:auto"><table><thead><tr><th>Ligne du ticket</th><th class="r">Qté</th><th class="r">Prix u.</th><th>Article du stock</th></tr></thead><tbody>${TK.map((l,i)=>`<tr><td class="small">${esc(l.label)}</td><td class="r num">${qfmt(l.q)}</td><td class="r num">${fm(l.pu)}</td>
       <td><select data-tk="${i}" aria-label="Article pour ${esc(l.label)}" style="max-width:260px"><option value="">— ignorer (hors stock) —</option>${arts.map(a=>`<option value="${esc(a.id)}" ${a.id===l.art?"selected":""}>${esc(a.nom)}</option>`).join("")}</select>${l.art&&!l.sure?` <span class="pill neutral">à vérifier</span>`:""}</td></tr>`).join("")}</tbody></table></div>
-    <p class="small muted" style="margin:0">Vos choix sont retenus : la prochaine fois, la même ligne de ticket sera reconnue directement.</p></details>`;
+    <p class="small muted" style="margin:0">Vos choix sont retenus : la prochaine fois, la même ligne de ticket sera reconnue directement. ${tkTxtHtml()}</p></details>`;
 }
+function tkTxtHtml(){return TK_TXT?`<button type="button" class="link small" data-tktxt>Copier le texte lu par le scan</button>`:"";}
+$("sTicket").addEventListener("click",e=>{if(e.target.closest("[data-tktxt]"))copyText(TK_TXT,"Texte du ticket copié : collez-le dans la conversation pour améliorer la lecture.");});
 $("sTicket").addEventListener("change",e=>{const t=e.target;if(t.dataset.tk==null||!TK)return;const l=TK[+t.dataset.tk];l.art=t.value;l.sure=true;l.choix=true;tkApply();renderMvtTable();renderTk();});
 
 /* v18.2 : d'une dépense du cahier vers le stock (articles achetés rattachés à l'opération) */
@@ -3074,7 +3078,7 @@ $("eStock").onclick=()=>{
       if(ls.length){opt.qty=Object.fromEntries(ls.map(l=>[l.a.id,String(l.buy).replace(".",",")]));opt.pu=Object.fromEntries(ls.map(l=>[l.a.id,dec(l.pu)]));opt.only=new Set(ls.map(l=>l.a.id));}
     }catch(err){}
   }
-  if(e.ticketLignes&&e.ticketLignes.length&&!S.mouvements.some(m=>m.ecriture===e.id)){opt.ticket=e.ticketLignes;delete opt.qty;delete opt.pu;delete opt.only;}
+  if(e.ticketLignes&&e.ticketLignes.length&&!S.mouvements.some(m=>m.ecriture===e.id)){opt.ticket=e.ticketLignes;opt.ticketTexte=e.ticketTexte||"";delete opt.qty;delete opt.pu;delete opt.only;}
   $("dlgE").close(); openMvt("entree",opt);
   if(opt.only)flash(`Liste de courses ${four} reprise : corrigez d'après le ticket. « Tous » pour ajouter d'autres articles.`);
 };
@@ -4169,7 +4173,7 @@ function openMvt(mode,opt){
   opt=opt||{}; SM={qty:Object.assign({},opt.qty||{}),pu:Object.assign({},opt.pu||{}),cat:opt.only?"only":"all",only:opt.only||null,lien:opt.lien||""};
   $("sMode").value=mode; $("sDate").value=opt.date||today(); setEv($("sEvt"),opt.evt||"",today()); $("sNote").value=opt.note||""; $("sQ").value=opt.q||"";
   $("sType").innerHTML=typeOptions("Virement"); $("sAcc").value="CC"; $("sDes").value=opt.des||""; $("sEcr").value=opt.lien?"lien":"aregler"; sEcrUI();
-  TK=opt.ticket&&opt.ticket.length?opt.ticket.map(l=>{const m=tkMatch(l.label);return Object.assign({},l,{art:m?m.id:"",sure:!!(m&&m.sure)});}):null; if(TK){TK.ids=[];tkApply();} renderTk(); $("sErr").hidden=true;
+  TK_TXT=opt.ticketTexte||""; TK=opt.ticket&&opt.ticket.length?opt.ticket.map(l=>{const m=tkMatch(l.label);return Object.assign({},l,{art:m?m.id:"",sure:!!(m&&m.sure)});}):null; if(TK){TK.ids=[];tkApply();} renderTk(); $("sErr").hidden=true;
   sModeUI(); renderMvtTable(); $("dlgS").showModal();
 }
 $("sMode").addEventListener("change",()=>{sModeUI();renderMvtTable();});
@@ -5810,8 +5814,9 @@ $("nfTest").onclick=async()=>{
 $("jWho").addEventListener("change",renderJournal); $("jAct").addEventListener("change",renderJournal); $("jQ").addEventListener("input",renderJournal);
 
 /* ---------- version de l'application ---------- */
-const APP_VERSION="18.3", APP_DATE="2026-12-01";
+const APP_VERSION="18.4", APP_DATE="2026-12-01";
 const CHANGELOG=[
+  ["18.4","2026-12-01",["Lecture des tickets : les mentions légales (capital, SAS, RCS…) et les montants supérieurs au total ne sont plus pris pour des articles.","Réception depuis un ticket : bouton « Copier le texte lu par le scan » pour vérifier ce que la reconnaissance a lu."]],
   ["18.3","2026-12-01",["Scan d'un ticket : les lignes d'articles sont lues et, à l'enregistrement de la dépense, proposées pour le stock (réception rattachée à la dépense, sans nouvelle dépense).","Chaque ligne du ticket est associée à un article du stock (à vérifier ou à ignorer) ; les associations choisies sont retenues pour les tickets suivants."]],
   ["18.2","2026-12-01",["Dépense déjà saisie : bouton « Entrer les articles en stock » dans la fiche de l'opération, qui reprend la liste de courses du fournisseur et rattache les articles à l'opération sans créer de nouvelle dépense.","Réception de stock : option « Déjà saisie dans le cahier » pour rattacher les articles à une dépense existante, avec contrôle du montant (le compte est bon / reste à détailler)."]],
   ["18.1","2026-12-01",["Pièces jointes : si le script Google du comité n'est pas encore à jour, l'envoi passe par le Drive comme avant au lieu d'échouer, avec un message clair."]],
@@ -6516,7 +6521,7 @@ async function scanTicket(file){
     const evt=$("eEvt").value&&$("eEvt").value!=="__new"?$("eEvt").value:"", dt=$("eDate").value||today();
     const path=evt?[String(yearOf(evt)||dt.slice(0,4)),eventKey(evt).parent]:[dt.slice(0,4),"À classer"];
     const j=await haPost(Object.assign({action:"ocr",garder:true,nom:`${dt} ${f.name}`.replace(/[\\/:*?"<>|]+/g," "),mime:f.type||"image/jpeg",data:b64(await f.arrayBuffer())},folderReq(path)));
-    const r=parseTicket(j.texte), done=[]; eTicket=parseTicketLines(j.texte); if(!eTicket.length)eTicket=null;
+    const r=parseTicket(j.texte), done=[]; eTicketTxt=String(j.texte||"").slice(0,8000); eTicket=parseTicketLines(j.texte,r.montant||parseNum($("eAmt").value)); if(!eTicket.length)eTicket=null;
     const isNew=!editing;
     if(r.montant&&(isNew||!parseNum($("eAmt").value))){$("eAmt").value=dec(r.montant);scanMark("eAmt");done.push(fm(r.montant));}
     if(isNew){$("eDep").checked=true;$("eDep").dispatchEvent(new Event("change",{bubbles:true}));}
