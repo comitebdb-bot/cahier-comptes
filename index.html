@@ -1134,7 +1134,7 @@ tr.dayh td span{float:right}
     <div class="row"><label for="seSel" class="muted evpick">Événement</label><select id="seSel" class="evpick"></select><span class="small muted" id="seRef"></span></div>
     <div class="tiles" id="seTiles"></div>
     <div class="card">
-      <div class="row between"><h2>Consommation de l'événement</h2><div class="row ws"><button type="button" id="seOut">Sortie vers l'événement</button><button type="button" id="seRet">Retour après l'événement</button></div></div>
+      <div class="row between"><h2>Consommation de l'événement</h2><div class="row ws"><button type="button" id="seOut">Sortie vers l'événement</button><button type="button" id="seRet">Retour après l'événement</button><button type="button" class="primary" id="seCpt">Comptage après l'événement</button></div></div>
       <div class="scroll"><table id="seTable"></table></div>
       <p class="small muted" style="margin:0">Consommé = sorti − revenu + pertes. Coût au prix d'achat de l'article. La recette attendue (consommé × prix de vente) se compare à la caisse buvette du cahier : un écart important signale des oublis, des offerts ou des erreurs de caisse.</p>
     </div>
@@ -1762,13 +1762,14 @@ tr.dayh td span{float:right}
 <dialog id="dlgS" class="wide"><form id="fS">
   <h2 id="sTitle">Mouvement de stock</h2>
   <div class="grid5">
-    <div class="field"><label for="sMode">Opération</label><select id="sMode"><option value="entree">Réception d'achat</option><option value="sortie">Sortie vers un événement</option><option value="retour">Retour d'un événement</option><option value="perte">Perte, casse ou offert</option><option value="retfour">Retour au fournisseur ou avoir</option><option value="inventaire">Inventaire (comptage)</option></select></div>
+    <div class="field"><label for="sMode">Opération</label><select id="sMode"><option value="entree">Réception d'achat</option><option value="sortie">Sortie vers un événement</option><option value="retour">Retour d'un événement</option><option value="perte">Perte, casse ou offert</option><option value="retfour">Retour au fournisseur ou avoir</option><option value="comptev">Comptage après un événement (calcule la consommation)</option><option value="inventaire">Inventaire (comptage)</option></select></div>
     <div class="field"><label for="sDate">Date</label><input type="date" id="sDate" required></div>
     <div class="field" id="sEvtF"><label for="sEvt" id="sEvtL">Événement</label><select id="sEvt" class="evsel"></select></div>
     <div class="field"><label for="sNote">Fournisseur ou note</label><input type="text" id="sNote" placeholder="ex. ABD, Super U"></div>
   </div>
   <div class="row"><div class="chips" id="sCats"></div><input type="search" id="sQ" placeholder="Filtrer les articles" aria-label="Filtrer les articles"></div>
   <div class="scroll" style="max-height:46vh;overflow-y:auto"><table id="sTable"></table></div>
+  <p class="msg" id="sCptInfo" hidden style="margin:0">Comptez <b>tout ce qui est dans la réserve maintenant</b> : ce qui y est resté et ce qui a été rapporté. Pour chaque article compté, l'écart avec le stock attendu (stock d'avant + achats − sorties déjà notées) est enregistré comme consommé à l'événement. Les articles laissés vides ne changent pas.</p>
   <div id="sTicket" class="docbox" hidden></div>
   <div id="sCahier" hidden>
     <div class="field"><label for="sEcr">Côté argent</label><select id="sEcr">
@@ -4092,7 +4093,7 @@ $("pvPrev").onclick=async()=>{
 const CATS=["Boissons","Alimentaire","Consommables","Goodies & textile","Matériel","Autre"];
 const CAT_POSTE={"Boissons":"Boissons","Alimentaire":"Courses & consommables","Consommables":"Courses & consommables","Goodies & textile":"Goodies & textile","Matériel":"Matériel & équipement","Autre":"Divers"};
 const MVT={entree:["Réception","good",1],sortie:["Sortie","warn",-1],retour:["Retour","neutral",1],perte:["Perte","bad",-1],retfour:["Retour fournisseur","neutral",-1],inventaire:["Inventaire","neutral",0]};
-const MODE_LBL={entree:"Réception d'achat",sortie:"Sortie vers un événement",retour:"Retour d'un événement",perte:"Perte, casse ou offert",retfour:"Retour au fournisseur ou avoir",inventaire:"Inventaire (comptage)"};
+const MODE_LBL={entree:"Réception d'achat",sortie:"Sortie vers un événement",retour:"Retour d'un événement",perte:"Perte, casse ou offert",retfour:"Retour au fournisseur ou avoir",inventaire:"Inventaire (comptage)",comptev:"Comptage après un événement"};
 const qfmt=v=>(Math.round((+v||0)*100)/100).toLocaleString("fr-FR");
 let stCat="all", SM={qty:{},pu:{},cat:"all"}, arEditing=null, seEv=null;
 const byOrder=(a,b)=>String(a.date||"").localeCompare(String(b.date||""))||(a.ordre||0)-(b.ordre||0);
@@ -4184,21 +4185,23 @@ function renderStockEv(){
 function sModeUI(){
   const m=$("sMode").value;
   $("sTitle").textContent=MODE_LBL[m]; $("sEvtF").hidden=m==="inventaire"; $("sCahier").hidden=m!=="entree"||!canWrite();
+  $("sCptInfo").hidden=m!=="comptev";
   $("sEvtL").textContent=m==="entree"?"Événement (pour la dépense au cahier)":m==="perte"||m==="retfour"?"Événement (facultatif)":"Événement";
 }
 function sRowUpdate(id){
   const m=$("sMode").value, a=S.articles.find(x=>x.id===id); if(!a)return;
   const st=stockState().get(id).qty, v=String(SM.qty[id]==null?"":SM.qty[id]).trim(), q=parseNum(v);
+  if(m==="comptev"){const c=document.querySelector(`[data-safter="${id}"]`);if(c){const d=round2(st-q);c.innerHTML=v===""?"·":Math.abs(d)<0.005?`<span class="muted">rien</span>`:d>0?`<b>${qfmt(d)}</b>`:`<span class="pos">+${qfmt(-d)} de plus</span>`;}return;}
   const after=v===""?null:m==="inventaire"?q:round2(st+(MVT[m][2])*q);
   const cA=document.querySelector(`[data-safter="${id}"]`); if(cA)cA.innerHTML=after==null?"·":`<span class="${after<0?"neg":""}">${qfmt(after)}</span>${m==="inventaire"&&Math.abs(after-st)>0.005?` <span class="small ${after<st?"neg":"pos"}">(${after>st?"+":""}${qfmt(after-st)})</span>`:""}`;
   const cM=document.querySelector(`[data-smont="${id}"]`); if(cM){const pu=SM.pu[id]!=null?parseNum(SM.pu[id]):(+a.prixAchat||0);cM.textContent=v!==""&&q>0?fm(q*pu):"·";}
 }
 function sSum(){
   const m=$("sMode").value, items=S.articles.filter(a=>String(SM.qty[a.id]==null?"":SM.qty[a.id]).trim()!=="");
-  const val=sumOf(items,a=>{const q=parseNum(SM.qty[a.id]);const pu=m==="entree"&&SM.pu[a.id]!=null?parseNum(SM.pu[a.id]):(+a.prixAchat||0);return m==="inventaire"?0:q*pu;});
+  const val=sumOf(items,a=>{const q=parseNum(SM.qty[a.id]);const pu=m==="entree"&&SM.pu[a.id]!=null?parseNum(SM.pu[a.id]):(+a.prixAchat||0);return m==="inventaire"?0:m==="comptev"?Math.max(0,stockState().get(a.id).qty-q)*pu:q*pu;});
   const L=m==="entree"&&$("sEcr").value==="lien"&&$("sLien").value?S.ecr.concat(S.aregler).find(e=>e.id===$("sLien").value):null;
   const prev=L?sumOf(S.mouvements.filter(x=>x.ecriture===L.id),x=>(+x.qte||0)*(+x.pu||0)):0, ec=L?round2(+L.depense-prev-val):0;
-  $("sSum").textContent=`${items.length} article(s) saisi(s)${m!=="inventaire"?` · valeur ${fm(val)}`:""}${L?` · opération ${fm(+L.depense)}${prev?` (déjà en stock : ${fm(prev)})`:""} · ${Math.abs(ec)<0.01?"le compte est bon":ec>0?`reste ${fm(ec)} non détaillé`:`dépasse de ${fm(-ec)}`}`:""}`;
+  $("sSum").textContent=`${items.length} article(s) ${m==="comptev"?"compté(s) · consommation estimée":"saisi(s) ·"}${m!=="inventaire"?` valeur ${fm(val)}`:""}${L?` · opération ${fm(+L.depense)}${prev?` (déjà en stock : ${fm(prev)})`:""} · ${Math.abs(ec)<0.01?"le compte est bon":ec>0?`reste ${fm(ec)} non détaillé`:`dépasse de ${fm(-ec)}`}`:""}`;
 }
 function renderMvtTable(){
   const m=$("sMode").value, st=stockState(), q=strip($("sQ").value);
@@ -4206,7 +4209,7 @@ function renderMvtTable(){
   $("sCats").innerHTML=[...(SM.only?[["only","Sélection"]]:[]),["all","Tous"],...CATS.map(c=>[c,c])].filter(([k])=>cnt(k)>0).map(([k,l])=>`<button type="button" class="chip ${SM.cat===k?"on":""}" data-scat="${esc(k)}">${esc(l)}</button>`).join("");
   const arts=S.articles.filter(a=>a.actif!==false&&(SM.cat==="all"||(SM.cat==="only"?SM.only&&SM.only.has(a.id):a.categorie===SM.cat))&&(!q||strip(a.nom).includes(q))).sort(artSort);
   const ent=m==="entree"||m==="retfour";
-  $("sTable").innerHTML=`<thead><tr><th>Article</th><th class="r">Stock actuel</th><th>${m==="inventaire"?"Quantité comptée":"Quantité"}</th>${ent?"<th>Prix d'achat unitaire (€)</th><th class=\"r\">Montant</th>":""}<th class="r">${m==="inventaire"?"Nouveau stock (écart)":"Stock après"}</th></tr></thead><tbody>${arts.length?arts.map(a=>`<tr><td>${esc(a.nom)} <span class="small muted">${esc(a.unite||"")}</span></td><td class="r num">${qfmt(st.get(a.id).qty)}</td><td><input type="text" inputmode="decimal" data-sq="${esc(a.id)}" value="${esc(SM.qty[a.id]==null?"":SM.qty[a.id])}" aria-label="Quantité ${esc(a.nom)}" style="width:110px"></td>${ent?`<td><input type="text" inputmode="decimal" data-spu="${esc(a.id)}" value="${esc(SM.pu[a.id]!=null?SM.pu[a.id]:dec(a.prixAchat))}" aria-label="Prix d'achat ${esc(a.nom)}" style="width:110px"></td><td class="r num" data-smont="${esc(a.id)}">·</td>`:""}<td class="r num" data-safter="${esc(a.id)}">·</td></tr>`).join(""):`<tr><td colspan="6" class="muted">${S.articles.length?"Aucun article pour ce filtre.":"Créez d'abord vos articles dans l'onglet État du stock."}</td></tr>`}</tbody>`;
+  $("sTable").innerHTML=`<thead><tr><th>Article</th><th class="r">${m==="comptev"?"Stock attendu":"Stock actuel"}</th><th>${m==="inventaire"||m==="comptev"?"Quantité comptée":"Quantité"}</th>${ent?"<th>Prix d'achat unitaire (€)</th><th class=\"r\">Montant</th>":""}<th class="r">${m==="inventaire"?"Nouveau stock (écart)":m==="comptev"?"Consommé à l'événement":"Stock après"}</th></tr></thead><tbody>${arts.length?arts.map(a=>`<tr><td>${esc(a.nom)} <span class="small muted">${esc(a.unite||"")}</span></td><td class="r num">${qfmt(st.get(a.id).qty)}</td><td><input type="text" inputmode="decimal" data-sq="${esc(a.id)}" value="${esc(SM.qty[a.id]==null?"":SM.qty[a.id])}" aria-label="Quantité ${esc(a.nom)}" style="width:110px"></td>${ent?`<td><input type="text" inputmode="decimal" data-spu="${esc(a.id)}" value="${esc(SM.pu[a.id]!=null?SM.pu[a.id]:dec(a.prixAchat))}" aria-label="Prix d'achat ${esc(a.nom)}" style="width:110px"></td><td class="r num" data-smont="${esc(a.id)}">·</td>`:""}<td class="r num" data-safter="${esc(a.id)}">·</td></tr>`).join(""):`<tr><td colspan="6" class="muted">${S.articles.length?"Aucun article pour ce filtre.":"Créez d'abord vos articles dans l'onglet État du stock."}</td></tr>`}</tbody>`;
   arts.forEach(a=>sRowUpdate(a.id)); sSum();
 }
 function openMvt(mode,opt){
@@ -4237,7 +4240,19 @@ $("fS").addEventListener("submit",async ev=>{
   const fail=t=>{err.textContent=t;err.hidden=false;};
   const items=S.articles.filter(a=>String(SM.qty[a.id]==null?"":SM.qty[a.id]).trim()!=="").map(a=>({a,q:round2(parseNum(SM.qty[a.id])),pu:m==="entree"&&SM.pu[a.id]!=null&&String(SM.pu[a.id]).trim()!==""?round2(parseNum(SM.pu[a.id])):round2(+a.prixAchat||0)})).filter(x=>m==="inventaire"?x.q>=0:x.q>0);
   if(!items.length)return fail("Saisissez au moins une quantité.");
-  if((m==="sortie"||m==="retour")&&!evt)return fail("Choisissez l'événement.");
+  if((m==="sortie"||m==="retour"||m==="comptev")&&!evt)return fail("Choisissez l'événement.");
+  if(m==="comptev"){
+    // stock attendu − quantité comptée = consommé à l'événement (sortie) ; s'il y en a plus que prévu : correction par inventaire
+    const ops=[], cons=[], plus=[]; let i=0;
+    for(const x of items){const th=st.get(x.a.id).qty, d=round2(th-x.q);
+      if(d>0.0005){ops.push({t:"set",col:"mouvements",id:store.newId("mouvements"),data:{date,type:"sortie",article:x.a.id,articleNom:x.a.nom,qte:d,pu:round2(+x.a.prixAchat||0),evenement:evt,note:note||"Comptage après l'événement",fournisseur:"",ecriture:"",ecart:null,ordre:Date.now()+i++,par:S.user.nom}});cons.push(`${x.a.nom} ${qfmt(d)}`);}
+      else if(d<-0.0005){ops.push({t:"set",col:"mouvements",id:store.newId("mouvements"),data:{date,type:"inventaire",article:x.a.id,articleNom:x.a.nom,qte:x.q,pu:round2(+x.a.prixAchat||0),evenement:"",note:"Comptage après "+evt+" : plus que prévu",fournisseur:"",ecriture:"",ecart:round2(x.q-th),ordre:Date.now()+i++,par:S.user.nom}});plus.push(`${x.a.nom} +${qfmt(-d)}`);}
+    }
+    if(!ops.length)return fail("Le stock compté est identique au stock attendu : rien à enregistrer.");
+    const jr=[{action:"Stock",texte:`Comptage après ${evt} du ${fdate(date)} : consommé ${cons.slice(0,15).join(", ")||"rien"}${plus.length?` ; plus que prévu : ${plus.slice(0,10).join(", ")}`:""}`}];
+    if(await run(store.commit(ops,jr),`Comptage enregistré : ${cons.length} article(s) consommé(s) à ${evt}${plus.length?`, ${plus.length} corrigé(s) à la hausse`:""}.`))$("dlgS").close();
+    return;
+  }
   const ecrMode=$("sEcr").value, lien=m==="entree"&&ecrMode==="lien"?$("sLien").value:"", mkEcr=m==="entree"&&canWrite()&&ecrMode!=="non"&&ecrMode!=="lien", ar=ecrMode==="aregler";
   if(m==="entree"&&ecrMode==="lien"&&!lien)return fail("Choisissez l'opération du cahier à laquelle rattacher ces articles, ou une autre option « Côté argent ».");
   if(mkEcr&&!evt)return fail(`Pour enregistrer la dépense${ar?" à régler":""}, choisissez l'événement auquel elle se rattache, ou choisissez « Rien côté argent ».`);
@@ -4258,7 +4273,12 @@ $("fS").addEventListener("submit",async ev=>{
   if(await run(store.commit(ops,jr),`${MODE_LBL[m]} enregistrée : ${items.length} article(s).`)){$("dlgS").close();TK=null;}
 });
 $("stIn").onclick=()=>openMvt("entree"); $("stOut").onclick=()=>openMvt("sortie"); $("stRet").onclick=()=>openMvt("retour"); $("stInv").onclick=()=>openMvt("inventaire"); $("stLoss").onclick=()=>openMvt("perte");
-$("seOut").onclick=()=>openMvt("sortie",{evt:seEv}); $("seRet").onclick=()=>openMvt("retour",{evt:seEv});
+$("seOut").onclick=()=>openMvt("sortie",{evt:seEv});
+$("seCpt").onclick=()=>{ // articles concernés : achetés, sortis ou prévus pour l'événement
+  const ids=new Set(S.mouvements.filter(m=>m.evenement&&eventKey(m.evenement).parent===seEv).map(m=>m.article));
+  try{coPlan(seEv).lines.forEach(l=>ids.add(l.a.id));}catch(e){}
+  openMvt("comptev",Object.assign({evt:seEv},ids.size?{only:ids}:{}));
+}; $("seRet").onclick=()=>openMvt("retour",{evt:seEv});
 $("stQ").addEventListener("input",renderStock);
 $("seSel").addEventListener("change",e=>{seEv=e.target.value;renderStockEv();});
 for(const id of ["mvArt","mvEv","mvType"])$(id).addEventListener("change",renderMvts);
@@ -5854,8 +5874,9 @@ $("nfTest").onclick=async()=>{
 $("jWho").addEventListener("change",renderJournal); $("jAct").addEventListener("change",renderJournal); $("jQ").addEventListener("input",renderJournal);
 
 /* ---------- version de l'application ---------- */
-const APP_VERSION="18.8", APP_DATE="2026-12-01";
+const APP_VERSION="18.9", APP_DATE="2026-12-01";
 const CHANGELOG=[
+  ["18.9","2026-12-01",["Stock : « Comptage après un événement ». On compte la réserve après l'événement ; l'écart avec le stock attendu est enregistré comme consommé à l'événement (sorties), sans avoir noté ce qui a été pris pendant l'événement."]],
   ["18.8","2026-12-01",["Lecture des tickets : un article n'est plus proposé sur la seule contenance (« Ricard 1 L » ne donne plus « Ketchup 1 kg ») ; litres et kilos ne sont plus confondus."]],
   ["18.7","2026-12-01",["Lecture des factures Super U (relevé compte client) : articles, quantités et prix TTC lus par colonnes, regroupés par code-barres ; les associations sont retenues par code-barres.","Packs (6 × 1,75 L, 20 × 25 cl) distingués des bouteilles à l'unité."]],
   ["18.6","2026-12-01",["Scan d'un ticket : nombre de lignes d'articles lues affiché, et lien « Copier le texte lu » directement sous le bouton de scan."]],
