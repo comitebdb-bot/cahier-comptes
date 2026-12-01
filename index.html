@@ -5814,8 +5814,9 @@ $("nfTest").onclick=async()=>{
 $("jWho").addEventListener("change",renderJournal); $("jAct").addEventListener("change",renderJournal); $("jQ").addEventListener("input",renderJournal);
 
 /* ---------- version de l'application ---------- */
-const APP_VERSION="18.4", APP_DATE="2026-12-01";
+const APP_VERSION="18.5", APP_DATE="2026-12-01";
 const CHANGELOG=[
+  ["18.5","2026-12-01",["Dépense déjà saisie : bouton « Scanner le ticket pour lire les articles » dans la fiche de l'opération (le montant, la date et l'intitulé déjà saisis ne sont pas modifiés)."]],
   ["18.4","2026-12-01",["Lecture des tickets : les mentions légales (capital, SAS, RCS…) et les montants supérieurs au total ne sont plus pris pour des articles.","Réception depuis un ticket : bouton « Copier le texte lu par le scan » pour vérifier ce que la reconnaissance a lu."]],
   ["18.3","2026-12-01",["Scan d'un ticket : les lignes d'articles sont lues et, à l'enregistrement de la dépense, proposées pour le stock (réception rattachée à la dépense, sans nouvelle dépense).","Chaque ligne du ticket est associée à un article du stock (à vérifier ou à ignorer) ; les associations choisies sont retenues pour les tickets suivants."]],
   ["18.2","2026-12-01",["Dépense déjà saisie : bouton « Entrer les articles en stock » dans la fiche de l'opération, qui reprend la liste de courses du fournisseur et rattache les articles à l'opération sans créer de nouvelle dépense.","Réception de stock : option « Déjà saisie dans le cahier » pour rattacher les articles à une dépense existante, avec contrôle du montant (le compte est bon / reste à détailler)."]],
@@ -6541,7 +6542,8 @@ async function scanTicket(file){
 }
 $("eScan").onclick=()=>$("eScanF").click();
 $("eScanF").addEventListener("change",e=>{const f=e.target.files[0];e.target.value="";if(f)scanTicket(f);});
-{const _o=openEcriture;openEcriture=function(id,preset){_o(id,preset);$("eScanS").hidden=true;$("eScan").hidden=!!id;};}
+{const _o=openEcriture;openEcriture=function(id,preset){_o(id,preset);$("eScanS").hidden=true;const e=id&&editing;$("eScan").hidden=!!e&&((+e.recette||0)>0||!canStock());
+  const lb=$("eScan").lastChild; if(lb&&lb.nodeType===3)lb.textContent=e?"Scanner le ticket pour lire les articles":"Scanner un ticket ou une facture";};}
 {const _q=quick;quick=function(a){if(a==="scan"){_q("depense");setTimeout(()=>{},0);$("eScanF").click();return;}return _q(a);};}
 
 </script>
