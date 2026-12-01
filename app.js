@@ -994,11 +994,19 @@ const SUBS={
   stock:[["stock","Articles"],["mouvements","Mouvements"],["courses","Courses"],["buvette","Analyse buvette"]],
   rap:[["synthese","Bilan de l'année"],["editions","Comparer les éditions"],["tresorerie","Trésorerie prévisionnelle"],["presentation","Présentation"],["controles","Vérifications"],["journal","Historique"]]
 };
-const FICHE_TABS=[["apercu","Vue d'ensemble"],["soiree","Mode soirée"],["budget","Budget"],["resa","Réservations"],["caisse","Caisse"],["buvette","Buvette"],["stock","Stock"],["courses","Courses"],["comparer","Comparer"],["docs","Documents"],["ops","Opérations"]];
+const FICHE_TABS=[["preparer","Préparer"],["cloturer","Clôturer"],["apercu","Vue d'ensemble"],["soiree","Mode soirée"],["budget","Budget"],["resa","Réservations"],["caisse","Caisse"],["buvette","Buvette"],["stock","Stock"],["courses","Courses"],["comparer","Comparer"],["docs","Documents"],["ops","Opérations"]];
 const ALIAS={ecritures:"operations",budget:"evenements",previsionnel:"evenements",acces:"reglages",stockev:"stock",evenement:"evenements"};
-const VIEWS={plus:renderPlus,soiree:()=>renderSoiree(FICHE),resa:()=>renderResa(FICHE),documents:()=>renderDocuments(),evdocs:()=>renderEvDocs(FICHE),accueil:renderAccueil,synthese:renderSynthese,ecritures:renderLines,evenements:renderEvenements,previsionnel:renderPrev,evenement:renderEvent,editions:renderEditions,encarts:renderEncarts,rapprochement:renderRap,presentation:renderPres,controles:renderControles,journal:renderJournal,reglages:renderReglages,stock:renderStock,stockev:renderStockEv,mouvements:renderMvts,buvette:renderBuvette,courses:renderCourses};
+const VIEWS={preparer:()=>FICHE&&renderPreparer(FICHE),cloturer:()=>FICHE&&renderCloturer(FICHE),plus:renderPlus,soiree:()=>renderSoiree(FICHE),resa:()=>renderResa(FICHE),documents:()=>renderDocuments(),evdocs:()=>renderEvDocs(FICHE),accueil:renderAccueil,synthese:renderSynthese,ecritures:renderLines,evenements:renderEvenements,previsionnel:renderPrev,evenement:renderEvent,editions:renderEditions,encarts:renderEncarts,rapprochement:renderRap,presentation:renderPres,controles:renderControles,journal:renderJournal,reglages:renderReglages,stock:renderStock,stockev:renderStockEv,mouvements:renderMvts,buvette:renderBuvette,courses:renderCourses};
 let FICHE=null;
-const ficheHash=(name,tab)=>"#fiche/"+(tab||"apercu")+"/"+slug(name);
+const ficheHash=(name,tab)=>"#fiche/"+(tab||"auto")+"/"+slug(name);
+// v19.2 : la fiche se lit en 3 temps ; chaque temps regroupe des onglets
+const TEMPS=[["preparer","Préparer",["preparer","budget","resa","courses"]],["cloturer","Clôturer",["cloturer","caisse","stock","docs","ops"]],["resultat","Résultat",["apercu","buvette","comparer"]]];
+const SUBL={preparer:"Résumé",budget:"Budget",resa:"Réservations",courses:"Courses",cloturer:"Liste de clôture",caisse:"Caisse et dépôt",stock:"Stock",docs:"Justificatifs",ops:"Opérations",apercu:"Vue d'ensemble",buvette:"Buvette",comparer:"Comparer les éditions"};
+function defaultTab(name){
+  const x=evList().find(y=>y.name===name), m=x&&x.managed, d=m&&(m.fin||m.debut);
+  if(!d||d>=today())return "preparer";
+  return cloStatus(name).done?"apercu":"cloturer";
+}
 let FICHE_NEW=null;
 function openFiche(name,tab){FICHE_NEW=name;location.hash=ficheHash(name,tab);window.scrollTo(0,0);}
 function allEventNames(){return [...new Set([...evList().map(x=>x.name),...(FICHE_NEW?[FICHE_NEW]:[]),...S.budgets.map(b=>eventKey(b.evenement).parent),...S.previsions.map(p=>eventKey(p.evenement).parent)])];}
@@ -1010,7 +1018,7 @@ function show(){
   $("evHead").hidden=true; $("ficheEmpty").hidden=true;
   if(h.startsWith("fiche/")){
     const [,tab,sl]=h.split("/"), name=allEventNames().find(n=>slug(n)===sl);
-    if(name){renderFiche(name,FICHE_TABS.some(x=>x[0]===tab)?tab:"apercu");return;}
+    if(name){renderFiche(name,FICHE_TABS.some(x=>x[0]===tab)?tab:defaultTab(name));return;}
     h="evenements";
   }
   FICHE=null;
@@ -1020,7 +1028,7 @@ function show(){
   $("pgTitle").textContent=r.title;
   document.querySelectorAll("#sideNav a[data-sec],#sideNav2 a[data-sec],.botnav a[data-sec]").forEach(a=>a.classList.toggle("on",a.dataset.sec===r.sec));
   const sub=r.sub?SUBS[r.sub]:null;
-  $("subnav").hidden=!sub;
+  $("subnav").hidden=!sub; $("subnav").classList.remove("temps"); $("subnav2").hidden=true;
   $("subnav").innerHTML=sub?sub.map(([k,l])=>`<a href="#${k}" class="${k===h?"on":""}">${esc(l)}</a>`).join(""):"";
   $("empty").hidden=M.lines.length>0||h!=="accueil";
   showView(r.view);
@@ -1041,9 +1049,14 @@ function renderFiche(name,tab){
   $("evHead").innerHTML=`<div class="fh-top"><div class="fh-id"><nav aria-label="Fil d'Ariane" class="small"><a href="#evenements">Événements</a> / ${esc(name)}</nav><div class="fh-title"><h2>${esc(name)}</h2>${st}${res}</div><span class="small muted">${d1?(d2&&d2!==d1?`Du ${fdate(d1)} au ${fdate(d2)}`:`Le ${fdate(d1)}`)+(dateSuspecte(x)?" · date à vérifier (premier acompte ?)":""):"Date à saisir : bouton Modifier"}${m&&m.sous&&m.sous.length?` · sous-rubriques ${esc(m.sous.join(", "))}`:""}</span></div>
     <div class="row">${w?`<button type="button" data-fhedit="1">Modifier</button>`:""}${w&&next&&!allEventNames().includes(next)?`<button type="button" data-fhnext="${esc(next)}">Préparer ${esc(next)}</button>`:""}<button type="button" class="primary" data-fhpres="1">Présentation</button></div>
     <details class="menu fh-more"><summary class="btn" aria-label="Actions de l'événement">⋯</summary><div class="pop">${w?`<button type="button" data-fhedit="1">Modifier l'événement</button>`:""}${w&&next&&!allEventNames().includes(next)?`<button type="button" data-fhnext="${esc(next)}">Préparer ${esc(next)}</button>`:""}<button type="button" data-fhpres="1">Présentation</button></div></details></div>${rubHtml(name,tab,e)}`;
-  $("subnav").hidden=false;
-  $("subnav").innerHTML=FICHE_TABS.map(([k,l])=>`<a href="${ficheHash(name,k)}" class="${k===tab?"on":""}">${esc(l)}</a>`).join("");
+  const T=TEMPS.find(z=>z[2].includes(tab))||TEMPS[2], cs=cloStatus(name);
+  $("subnav").hidden=false; $("subnav").classList.add("temps");
+  $("subnav").innerHTML=TEMPS.map(([k,l,tabs])=>`<a href="${ficheHash(name,tabs[0])}" class="${T[0]===k?"on":""}">${l}${k==="cloturer"?` <span class="small muted">${cs.n}/${cs.items.length}</span>`:""}</a>`).join("");
+  $("subnav2").hidden=false;
+  $("subnav2").innerHTML=T[2].map(k=>`<a href="${ficheHash(name,k)}" class="${k===tab?"on":""}">${SUBL[k]}</a>`).join("");
   $("empty").hidden=true;
+  if(tab==="preparer"){showView("preparer"); renderPreparer(name); return;}
+  if(tab==="cloturer"){showView("cloturer"); renderCloturer(name); return;}
   if(tab==="apercu"||tab==="ops"){
     if(!e){showView("none");$("ficheEmpty").hidden=false;$("ficheEmpty").innerHTML=`<h3>Aucune opération pour l'instant</h3><p class="muted" style="margin:0">Commencez par le budget de l'événement, puis saisissez les opérations avec « + Nouveau ».</p><div class="row"><a class="btn primary" href="${ficheHash(name,"budget")}">Préparer le budget</a>${canWrite()?`<button type="button" data-fond="${esc(name)}">Préparer le fond de caisse</button>`:""}</div><div id="arFiche" style="text-align:left"></div>`;renderAR($("arFiche"),name);return;}
     showView("evenement"); renderEvent();
@@ -2450,11 +2463,12 @@ $("fS").addEventListener("submit",async ev=>{
 });
 $("stIn").onclick=()=>openMvt("entree"); $("stOut").onclick=()=>openMvt("sortie"); $("stRet").onclick=()=>openMvt("retour"); $("stInv").onclick=()=>openMvt("inventaire"); $("stLoss").onclick=()=>openMvt("perte");
 $("seOut").onclick=()=>openMvt("sortie",{evt:seEv});
-$("seCpt").onclick=()=>{ // articles concernés : achetés, sortis ou prévus pour l'événement
-  const ids=new Set(S.mouvements.filter(m=>m.evenement&&eventKey(m.evenement).parent===seEv).map(m=>m.article));
-  try{coPlan(seEv).lines.forEach(l=>ids.add(l.a.id));}catch(e){}
-  openMvt("comptev",Object.assign({evt:seEv},ids.size?{only:ids}:{}));
-}; $("seRet").onclick=()=>openMvt("retour",{evt:seEv});
+function openComptage(ev){ // articles concernés : achetés, sortis ou prévus pour l'événement
+  const ids=new Set(S.mouvements.filter(m=>m.evenement&&eventKey(m.evenement).parent===ev).map(m=>m.article));
+  try{coPlan(ev).lines.forEach(l=>ids.add(l.a.id));}catch(e){}
+  openMvt("comptev",Object.assign({evt:ev},ids.size?{only:ids}:{}));
+}
+$("seCpt").onclick=()=>openComptage(seEv); $("seRet").onclick=()=>openMvt("retour",{evt:seEv});
 $("stQ").addEventListener("input",renderStock);
 $("seSel").addEventListener("change",e=>{seEv=e.target.value;renderStockEv();});
 for(const id of ["mvArt","mvEv","mvType"])$(id).addEventListener("change",renderMvts);
@@ -3012,7 +3026,8 @@ function renderSpot(){
   const t=today(), d30=new Date(Date.now()-30*864e5).toISOString().slice(0,10), C=[];
   const past=evList().filter(x=>x.managed&&x.managed.debut&&!dateSuspecte(x)&&(x.managed.fin||x.managed.debut)<t&&(x.managed.fin||x.managed.debut)>=d30)
     .sort((a,b)=>(b.managed.fin||b.managed.debut).localeCompare(a.managed.fin||a.managed.debut));
-  if(past[0])C.push(`<button type="button" class="cl" data-ev="${esc(past[0].name)}"><span><span class="pill warn">À clôturer</span><br><b>${esc(past[0].name)}</b><br><span class="small muted">${fdate(past[0].managed.debut)} · dépôt des espèces, factures, comptage du stock</span></span><span class="go">Ouvrir la fiche</span></button>`);
+  const pc=past.find(x=>!cloStatus(x.name).done);
+  if(pc){const st=cloStatus(pc.name);C.push(`<button type="button" class="cl" data-ev="${esc(pc.name)}"><span><span class="pill warn">À clôturer · ${st.n} sur ${st.items.length}</span><br><b>${esc(pc.name)}</b><br><span class="small muted">${fdate(pc.managed.debut)} · ${esc(st.items.filter(i=>!i.ok).map(i=>i.t.toLowerCase()).join(", "))}</span></span><span class="go">Clôturer</span></button>`);}
   const nx=evList().filter(x=>x.managed&&x.managed.debut&&(x.managed.fin||x.managed.debut)>=t&&!dateSuspecte(x)).sort((a,b)=>a.managed.debut.localeCompare(b.managed.debut))[0];
   if(nx){const j=Math.round((Date.parse(nx.managed.debut)-Date.parse(t))/864e5);
     C.push(`<button type="button" data-ev="${esc(nx.name)}"><span><span class="pill neutral">${j>0?"Dans "+j+" jour"+(j>1?"s":""):"Aujourd'hui"}</span><br><b>${esc(nx.name)}</b><br><span class="small muted">${fdate(nx.managed.debut)} · budget, réservations, courses</span></span><span class="go">Préparer</span></button>`);}
@@ -3060,6 +3075,48 @@ function renderAccueil(){
   $("hLast").innerHTML=`<tbody>${last.map(l=>`<tr${w?` class="clk" data-edit="${esc(l.id)}"`:""}><td class="num small">${fdate(l.iso)}</td><td>${esc(l.des)}<div class="small muted">${esc(l.evt.trim())}${l.acc==="LA"?" · Livret A":""}</div></td><td class="small muted">${esc(l.cat)}</td><td class="r num ${l.rec?"pos":"neg"}">${l.rec?"+"+fm(l.rec):"−"+fm(l.dep)}</td><td class="small">${l.pointe?`<span class="pill good">Vérifié</span>`:""}</td></tr>`).join("")||`<tr><td class="muted">Aucune opération.</td></tr>`}</tbody>`;
 }
 
+/* ---------- v19.2 : fiche en 3 temps ---------- */
+function cloStatus(name){
+  const e=M.events.find(x=>x.name===name), ls=e?e.lines:[], x=evList().find(y=>y.name===name), m=x&&x.managed, d0=(m&&m.debut)||"";
+  const recs=ls.filter(l=>l.rec>0&&!l.fdc), deps=ls.filter(l=>l.dep>0&&!l.fdc);
+  const sansPj=deps.filter(l=>{const o=S.ecr.find(z=>z.id===l.id);return !(o&&o.pieces&&o.pieces.length);});
+  const cpt=S.mouvements.some(z=>z.evenement&&eventKey(z.evenement).parent===name&&(z.type==="sortie"||z.type==="retour")&&(!d0||String(z.date||"")>=d0));
+  const c=caisseOf(name), caisse=c.fonds>0||c.sessions.length>0, dep=!caisse||c.reste<=0.005;
+  const items=[
+    {k:"rec",t:"Saisir les recettes de l'événement",d:recs.length?`${fm(sumOf(recs,l=>l.rec))} de recettes saisies`:"repas, entrées, buvette : espèces, cartes, HelloAsso",ok:recs.length>0,b:"Saisir une recette"},
+    {k:"pj",t:"Joindre les justificatifs",d:!deps.length?"aucune dépense saisie":sansPj.length?`${sansPj.length} dépense(s) sur ${deps.length} sans facture ni ticket`:`les ${deps.length} dépenses ont leur justificatif`,ok:deps.length>0&&!sansPj.length,b:"Voir les dépenses"},
+    {k:"stk",t:"Compter le stock",d:cpt?"comptage enregistré":"même partiel, ou la liste de ce qui a été rapporté : la consommation sera estimée",ok:cpt,b:"Compter"},
+    {k:"dep",t:"Déposer les espèces en banque",d:!caisse?"pas de caisse en espèces pour cet événement":dep?"espèces déposées":`${fm(c.reste)} à déposer`,ok:dep,b:"Caisse et dépôt"}];
+  return {items,n:items.filter(i=>i.ok).length,done:items.every(i=>i.ok)};
+}
+function renderCloturer(name){
+  const st=cloStatus(name), w=canWrite();
+  $("cloN").innerHTML=st.done?`<span class="pill good">Clôturé</span>`:`<span class="pill warn">${st.n} sur ${st.items.length}</span>`;
+  $("cloList").innerHTML=st.items.map(i=>`<div class="cloi ${i.ok?"ok":""}"><span class="ck" aria-hidden="true">${i.ok?"✓":""}</span><span class="tx"><b>${i.t}</b><span class="small muted">${esc(i.d)}</span></span>${w||i.k==="pj"?`<button type="button" class="${!i.ok&&i.k==="stk"?"primary":""}" data-clo="${i.k}">${i.b}</button>`:""}</div>`).join("");
+}
+document.addEventListener("click",e=>{
+  const t=e.target.closest("[data-clo]"); if(!t||!FICHE)return; const n=FICHE, k=t.dataset.clo;
+  if(k==="rec"){const x=evList().find(y=>y.name===n), d=(x&&x.managed&&x.managed.debut)||today();
+    openEcriture(null,{evenement:n,date:d<=today()?d:today(),compte:"CC",type:"Espece",poste:""});
+    $("eRec").checked=true; $("eRec").dispatchEvent(new Event("change",{bubbles:true}));}
+  else if(k==="pj")location.hash=ficheHash(n,"ops");
+  else if(k==="stk")openComptage(n);
+  else if(k==="dep")location.hash=ficheHash(n,"caisse");
+});
+function renderPreparer(name){
+  const w=canWrite(), L=pvLines(name), bg=S.budgets.find(b=>eventKey(b.evenement).parent===name);
+  const pr=L.length?sumOf(L,l=>(l.sens==="rec"?1:-1)*(+l.montant||0)):bg?(+bg.recettes||0)-(+bg.depenses||0):null;
+  const r=resaTot(resaOf(name)), rr=resaOf(name), c=caisseOf(name);
+  let co=null; try{co=coPlan(name);}catch(err){}
+  const buys=co?co.lines.filter(l=>l.buy>0):[], byF=new Map(); buys.forEach(l=>{const k=l.fk?l.fl:CO_NONE, g=byF.get(k)||{n:0,t:0};g.n++;g.t+=l.buy*l.pu;byF.set(k,g);});
+  const card=(t,badge,body,links)=>`<div class="card plist"><div class="row between"><h2>${t}</h2>${badge}</div>${body}${links}</div>`;
+  const pill=(ok,a,b)=>`<span class="pill ${ok?"good":"warn"}">${ok?a:b}</span>`;
+  $("prepGrid").innerHTML=
+    card("Budget",pill(pr!=null,"fait","à faire"),`<p class="muted" style="margin:0">${pr!=null?`Résultat prévu : <b>${sg(pr)}</b>`:"Pas encore de budget pour cet événement."}</p>`,`<a href="${ficheHash(name,"budget")}">${pr!=null?"Modifier le budget":"Préparer le budget"}</a>`)
+   +card("Réservations",pill(r.ad+r.en>0,"en cours","aucune"),`<p style="margin:0"><b style="font-size:28px;font-family:var(--display)">${qfmt(r.ad+r.en)}</b> <span class="muted">repas réservés${r.ad+r.en?` (${qfmt(r.ad)} adultes, ${qfmt(r.en)} enfants)`:""}</span></p><p class="small muted" style="margin:0">${[rr.ha?"HelloAsso":"",rr.xl?"fichier Excel du Drive":""].filter(Boolean).join(" · ")||"HelloAsso et fichier Excel à relier"}</p>`,`<a href="${ficheHash(name,"resa")}">Réservations</a>`)
+   +card("Courses",pill(!buys.length&&co&&co.lines.length,"rien à acheter",buys.length?"à faire":"à préparer"),`<p class="small muted" style="margin:0">${co&&co.R?`D'après ${esc(co.R.short)}, moins le stock connu.`:"Pas encore d'édition précédente avec des achats ou des sorties de stock."}</p>${[...byF].slice(0,4).map(([f,g])=>`<div class="row between small"><span>${esc(f)} · ${g.n} article(s)</span><b>${g.t?fm(g.t):""}</b></div>`).join("")}`,`<a href="${ficheHash(name,"courses")}">Voir la liste de courses</a>`)
+   +card("Fond de caisse",pill(c.fonds>0,"sorti","la veille"),`<p class="small muted" style="margin:0">${c.fonds>0?`${fm(c.fonds)} retirés pour l'événement.`:"Retrait à la banque, puis répartition par caisse (repas, buvette)."}</p>`,w?`<button type="button" data-fond="${esc(name)}">${c.fonds>0?"Ajouter un fond de caisse":"Préparer le fond de caisse"}</button>`:"");
+}
 function renderPlus(){
   const n=isAdmin()?S.demandes.length:0; $("plDem").hidden=!n; $("plDem").textContent=n?n+" demande(s)":"";
   $("plReg").hidden=!isAdmin()&&!canWrite();
@@ -4079,8 +4136,9 @@ $("nfTest").onclick=async()=>{
 $("jWho").addEventListener("change",renderJournal); $("jAct").addEventListener("change",renderJournal); $("jQ").addEventListener("input",renderJournal);
 
 /* ---------- version de l'application ---------- */
-const APP_VERSION="19.1", APP_DATE="2026-12-01";
+const APP_VERSION="19.2", APP_DATE="2026-12-01";
 const CHANGELOG=[
+  ["19.2","2026-12-01",["Refonte, étape 3 : la fiche d'un événement se lit en 3 temps, Préparer, Clôturer et Résultat, chacun avec ses onglets ; elle s'ouvre sur le temps en cours.","Préparer : résumé du budget, des réservations, des courses par magasin et du fond de caisse.","Clôturer : liste de 4 étapes cochées automatiquement (recettes, justificatifs, comptage du stock, dépôt des espèces), avec un bouton pour chacune.","Accueil : l'événement à clôturer indique ce qu'il reste à faire ; le mode soirée n'est plus proposé."]],
   ["19.1","2026-12-01",["Refonte, étape 2 : un seul niveau d'accès. Toute personne acceptée a accès à tout ; seul l'administrateur accepte ou refuse les demandes et peut retirer un accès.","Réglages : « Accepter » en un clic ; bouton pour donner l'accès complet aux comptes qui avaient des droits limités."]],
   ["19.0","2026-12-01",["Refonte, étape 1 : menu à 5 entrées (Accueil, Événements, Comptes, Stock, Plus) ; bilans, encarts, documents, réglages et créations rares rangés dans « Plus ».","Un seul bouton « + Dépense, recette ou ticket » (et le bouton + sur téléphone).","Accueil : l'événement à clôturer ou le prochain événement en tête ; « À faire » limité aux 5 premiers points.","Raccourcis clavier retirés (Ctrl+Entrée pour enregistrer et Ctrl K pour rechercher restent).","L'application est découpée en trois fichiers : index.html, app.css et app.js."]],
   ["18.9","2026-12-01",["Stock : « Comptage après un événement ». On compte la réserve après l'événement ; l'écart avec le stock attendu est enregistré comme consommé à l'événement (sorties), sans avoir noté ce qui a été pris pendant l'événement."]],
