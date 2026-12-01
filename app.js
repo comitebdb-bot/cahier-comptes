@@ -4136,8 +4136,9 @@ $("nfTest").onclick=async()=>{
 $("jWho").addEventListener("change",renderJournal); $("jAct").addEventListener("change",renderJournal); $("jQ").addEventListener("input",renderJournal);
 
 /* ---------- version de l'application ---------- */
-const APP_VERSION="19.3", APP_DATE="2026-12-01";
+const APP_VERSION="19.3.1", APP_DATE="2026-12-01";
 const CHANGELOG=[
+  ["19.3.1","2026-12-01",["Photos : le document est d'abord joint et lu, puis Gemini lit les articles dans un second temps ; si Gemini ne répond pas, la saisie reste possible et un message clair remplace « Load failed »."]],
   ["19.3","2026-12-01",["Refonte, étape 4 : les photos de tickets et de factures sont lues par Gemini (gratuit) : fournisseur, date, total, paiement et chaque ligne d'article avec son code-barres.","Les PDF restent lus par le texte exact du document ; si les lignes ne collent pas au total, Gemini relit le document.","Contrôle affiché : la somme des lignes doit égaler le total du ticket.","Entrée en stock d'une facture : « Dépense déjà payée » proposé par défaut (paiement par virement)."]],
   ["19.2","2026-12-01",["Refonte, étape 3 : la fiche d'un événement se lit en 3 temps, Préparer, Clôturer et Résultat, chacun avec ses onglets ; elle s'ouvre sur le temps en cours.","Préparer : résumé du budget, des réservations, des courses par magasin et du fond de caisse.","Clôturer : liste de 4 étapes cochées automatiquement (recettes, justificatifs, comptage du stock, dépôt des espèces), avec un bouton pour chacune.","Accueil : l'événement à clôturer indique ce qu'il reste à faire ; le mode soirée n'est plus proposé."]],
   ["19.1","2026-12-01",["Refonte, étape 2 : un seul niveau d'accès. Toute personne acceptée a accès à tout ; seul l'administrateur accepte ou refuse les demandes et peut retirer un accès.","Réglages : « Accepter » en un clic ; bouton pour donner l'accès complet aux comptes qui avaient des droits limités."]],
@@ -4769,7 +4770,7 @@ $("svQ").addEventListener("input",()=>FICHE&&renderSoiree(FICHE));
 /* ================= v16 : lecture des tickets et factures ================= */
 async function haPost(body){
   const c=HA(); if(!c.url||!c.key)throw new Error("Le script Google du comité n'est pas relié : Réglages → HelloAsso.");
-  const r=await fetch(c.url,{method:"POST",headers:{"Content-Type":"text/plain;charset=utf-8"},body:JSON.stringify(Object.assign({key:c.key},body)),redirect:"follow"});
+  let r; try{r=await fetch(c.url,{method:"POST",headers:{"Content-Type":"text/plain;charset=utf-8"},body:JSON.stringify(Object.assign({key:c.key},body)),redirect:"follow"});}catch(e){throw new Error("Pas de réponse du script Google (réseau coupé ou délai dépassé). Réessayez dans un moment.");}
   let j; try{j=await r.json();}catch(e){throw new Error("Le script Google du comité n'est pas à jour : il ne sait pas encore recevoir les pièces ni lire les tickets. Ajoutez-lui le complément « Pièces » puis redéployez-le en « Nouvelle version ».");}
   if(j.error)throw new Error(/action inconnue|requête illisible/.test(j.error)?"Le script Google n'est pas à jour : redéployez-le en « Nouvelle version » (guide, partie HelloAsso).":j.error);
   return j;
@@ -4872,17 +4873,16 @@ async function scanTicket(file){
     const f=/^image\//.test(file.type)?await shrinkImage(file):file, img=/^image\//.test(f.type), mime=f.type||"image/jpeg", data=b64(await f.arrayBuffer());
     const evt=$("eEvt").value&&$("eEvt").value!=="__new"?$("eEvt").value:"", dt=$("eDate").value||today();
     const path=evt?[String(yearOf(evt)||dt.slice(0,4)),eventKey(evt).parent]:[dt.slice(0,4),"À classer"];
-    if(img)st.textContent="Lecture de la photo par Gemini (10 à 30 secondes)…";
-    const j=await haPost(Object.assign({action:"ocr",garder:true,ia:img?1:0,nom:`${dt} ${f.name}`.replace(/[\\/:*?"<>|]+/g," "),mime,data},folderReq(path)));
+        const j=await haPost(Object.assign({action:"ocr",garder:true,nom:`${dt} ${f.name}`.replace(/[\\/:*?"<>|]+/g," "),mime,data},folderReq(path)));
     let r=parseTicket(j.texte), ia=iaNorm(j.ia), iaErr=j.iaErreur||"";
     eTicketTxt=String(j.texte||"").slice(0,8000);
     eTicket=ia&&ia.lignes.length?ia.lignes:(parseFactureColonnes(j.texte)||parseTicketLines(j.texte,r.montant||parseNum($("eAmt").value)));
     // PDF (ou photo mal lue) : si les lignes ne collent pas au total, on demande à Gemini
     let chk=tkCheck(eTicket,(ia&&ia.head.montant)||r.montant);
-    if(!ia&&j.iaDispo&&(!eTicket.length||(chk&&!chk.ok))){
-      st.textContent="Vérification des lignes par Gemini…";
+    if(!ia&&j.iaDispo&&(img||!eTicket.length||(chk&&!chk.ok))){
+      st.textContent=img?"Document joint. Lecture de la photo par Gemini (10 à 60 secondes)…":"Vérification des lignes par Gemini…";
       try{const k=await haPost({action:"ia",mime,data});const ia2=iaNorm(k.ia);const c2=ia2&&tkCheck(ia2.lignes,ia2.head.montant||r.montant);
-        if(ia2&&ia2.lignes.length&&(!chk||!eTicket.length||(c2&&c2.ok))){ia=ia2;eTicket=ia2.lignes;chk=c2;}}
+        if(ia2&&(img||ia2.lignes.length)&&(img||!chk||!eTicket.length||(c2&&c2.ok))){ia=ia2;eTicket=ia2.lignes;chk=c2;}}
       catch(e){iaErr=e.message||String(e);}
     }
     if(ia){const keep=r.modele?{fournisseur:r.fournisseur,modele:r.modele}:{};r=Object.assign({},r,ia.head,keep);}
