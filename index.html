@@ -5698,8 +5698,9 @@ $("nfTest").onclick=async()=>{
 $("jWho").addEventListener("change",renderJournal); $("jAct").addEventListener("change",renderJournal); $("jQ").addEventListener("input",renderJournal);
 
 /* ---------- version de l'application ---------- */
-const APP_VERSION="18.0", APP_DATE="2026-11-30";
+const APP_VERSION="18.1", APP_DATE="2026-12-01";
 const CHANGELOG=[
+  ["18.1","2026-12-01",["Pièces jointes : si le script Google du comité n'est pas encore à jour, l'envoi passe par le Drive comme avant au lieu d'échouer, avec un message clair."]],
   ["18.0","2026-11-30",["Dépenses « à régler » : une réception de stock crée par défaut une dépense à régler, qui n'entre ni dans les opérations, ni dans les soldes, ni dans les bilans tant qu'elle n'est pas payée.","Bloc « À régler » dans Opérations et dans la vue d'ensemble de l'événement : bouton « Payée » (date, compte, moyen de paiement, montant réel) et « C'est celle-ci » quand le paiement est déjà arrivé par l'import du relevé.","Réception de stock : choix « à régler », « déjà payée » ou « rien côté argent ».","Fiche opération : case « Pas encore payée » pour sortir une opération du cahier."]],
   ["17.2","2026-11-26",["Filtre « En stock » / « Épuisés » : onglet Articles du stock, tableau des articles en stock et choix d'un article dans la liste de courses (le tableau des articles en stock de la liste de courses n'affiche par défaut que les articles disponibles)."]],
   ["17.1","2026-11-26",["Liste de courses : ajouter un article du stock, retirer un article (rétablissable), remplacer un article par un autre du stock avec conversion de format (ex. canettes → packs de 24), pour un événement ou pour tous.","Liste de courses : tableau des articles en stock avec recherche, état, fournisseur et ajout direct à la liste."]],
@@ -6319,7 +6320,7 @@ $("svQ").addEventListener("input",()=>FICHE&&renderSoiree(FICHE));
 async function haPost(body){
   const c=HA(); if(!c.url||!c.key)throw new Error("Le script Google du comité n'est pas relié : Réglages → HelloAsso.");
   const r=await fetch(c.url,{method:"POST",headers:{"Content-Type":"text/plain;charset=utf-8"},body:JSON.stringify(Object.assign({key:c.key},body)),redirect:"follow"});
-  let j; try{j=await r.json();}catch(e){throw new Error("Réponse illisible du script : redéployez-le en « Nouvelle version ».");}
+  let j; try{j=await r.json();}catch(e){throw new Error("Le script Google du comité n'est pas à jour : il ne sait pas encore recevoir les pièces ni lire les tickets. Ajoutez-lui le complément « Pièces » puis redéployez-le en « Nouvelle version ».");}
   if(j.error)throw new Error(/action inconnue|requête illisible/.test(j.error)?"Le script Google n'est pas à jour : redéployez-le en « Nouvelle version » (guide, partie HelloAsso).":j.error);
   return j;
 }
