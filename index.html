@@ -3055,7 +3055,7 @@ function parseFactureColonnes(txt){
   }
   return [...agg.values()].filter(x=>x.q>0).map(x=>({label:(x.label||"Article").slice(0,80),ean:x.ean,q:Math.round(x.q*1000)/1000,pu:Math.round(x.tot/x.q*100)/100}));
 }
-function tkVol(t){const m=t.match(/^(\d+(?:\.\d+)?)(l|cl|ml|kg|g)?$/);if(!m)return null;const v=+m[1],u=m[2]||"";return u==="cl"?v/100:u==="ml"?v/1000:u==="g"?v/1000:v;}
+function tkVol(t){const m=t.match(/^(\d+(?:\.\d+)?)(l|cl|ml|kg|g)?$/);if(!m)return null;const v=+m[1],u=m[2]||"";return u==="cl"?v/100:u==="ml"?v/1000:u==="g"?1e6+v/1000:u==="kg"?1e6+v:u==="l"?v:-1e6-v;}
 function tkMatch(label,ean){
   const map=P().ticketMap||{}, key=tkNorm(label), has=id=>id&&S.articles.some(a=>a.id===id);
   if(ean&&has(map["ean:"+ean]))return {id:map["ean:"+ean],sure:true};
@@ -3063,13 +3063,14 @@ function tkMatch(label,ean){
   const T=tkToks(label), mul=s=>{const m=tkNorm(s).match(/(?:^| )(\d+) x \d/);return m?+m[1]:0;}, tm=mul(label); let best=null, bs=0;
   for(const a of S.articles.filter(a=>a.actif!==false)){
     if(mul(a.nom)!==tm)continue; // pack de 6 ≠ bouteille seule
-    const A=tkToks(a.nom); if(!A.length)continue; let hit=0, numA=0, numHit=0;
+    const A=tkToks(a.nom); if(!A.length)continue; let hit=0, numA=0, numHit=0, wordHit=0;
     for(const t of A){
       const vt=tkVol(t); if(vt!=null)numA++;
       const ok=T.some(u=>{if(u===t)return true;const vu=tkVol(u);if(vt!=null&&vu!=null)return Math.abs(vt-vu)<1e-6;return vt==null&&vu==null&&t.length>=3&&u.length>=3&&(u.startsWith(t.slice(0,Math.min(4,t.length)))||t.startsWith(u.slice(0,Math.min(4,u.length))));});
-      if(ok){hit++;if(vt!=null)numHit++;}
+      if(ok){hit++;if(vt!=null)numHit++;else wordHit++;}
     }
     if(numA&&!numHit&&T.some(u=>tkVol(u)!=null))continue; // contenance différente : autre article
+    if(!wordHit)continue; // au moins un mot en commun (pas seulement « 1 L »)
     const sc=hit/A.length+hit*0.01; if(sc>bs){bs=sc;best=a.id;}
   }
   return bs>=0.5?{id:best,sure:false}:null;
@@ -5853,8 +5854,9 @@ $("nfTest").onclick=async()=>{
 $("jWho").addEventListener("change",renderJournal); $("jAct").addEventListener("change",renderJournal); $("jQ").addEventListener("input",renderJournal);
 
 /* ---------- version de l'application ---------- */
-const APP_VERSION="18.7", APP_DATE="2026-12-01";
+const APP_VERSION="18.8", APP_DATE="2026-12-01";
 const CHANGELOG=[
+  ["18.8","2026-12-01",["Lecture des tickets : un article n'est plus proposé sur la seule contenance (« Ricard 1 L » ne donne plus « Ketchup 1 kg ») ; litres et kilos ne sont plus confondus."]],
   ["18.7","2026-12-01",["Lecture des factures Super U (relevé compte client) : articles, quantités et prix TTC lus par colonnes, regroupés par code-barres ; les associations sont retenues par code-barres.","Packs (6 × 1,75 L, 20 × 25 cl) distingués des bouteilles à l'unité."]],
   ["18.6","2026-12-01",["Scan d'un ticket : nombre de lignes d'articles lues affiché, et lien « Copier le texte lu » directement sous le bouton de scan."]],
   ["18.5","2026-12-01",["Dépense déjà saisie : bouton « Scanner le ticket pour lire les articles » dans la fiche de l'opération (le montant, la date et l'intitulé déjà saisis ne sont pas modifiés)."]],
