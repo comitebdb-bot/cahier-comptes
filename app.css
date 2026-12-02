@@ -906,3 +906,6 @@ html[data-theme] input:focus,html[data-theme] select:focus,html[data-theme] text
 .ptlab{display:inline-flex;align-items:center;gap:6px;cursor:pointer;color:var(--muted);font-size:13px;white-space:nowrap;min-height:44px;padding:0 2px;margin:-12px 0}
 .ptlab input{width:20px;height:20px;margin:0;accent-color:var(--good);cursor:pointer}
 .ptlab:has(input:checked){color:var(--good);font-weight:600}
+/* 19.8.1 : bouton rapide « Pas de justificatif » sous la case Vérifiée */
+td.c-pt:has(.nopj){display:flex;flex-direction:column;align-items:flex-end;gap:2px}
+.nopj{font-size:13px;color:var(--muted);white-space:nowrap}
