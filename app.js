@@ -4294,8 +4294,9 @@ function renderBuvMarge(e){
     <p class="small muted" style="margin:0">Les ventes par produit ne sont pas comptées : la marge est calculée sur le total. Les boissons restées en réserve ne sont pas déduites.</p>`;
 }
 
-const APP_VERSION="19.6", APP_DATE="2026-12-01";
+const APP_VERSION="19.6.1", APP_DATE="2026-12-02";
 const CHANGELOG=[
+  ["19.6.1","2026-12-02",["Téléphone : la barre du bas ne se retrouve plus au milieu de l'écran après une saisie ou pendant le défilement (barre masquée pendant que le clavier est ouvert, page recalée à sa fermeture, barre opaque sans effet de flou, fond figé)."]],
   ["19.6","2026-12-01",["Refonte, étape 6 : écran « Achats et consommation » (Stock) calculé à partir des tickets et factures lus : dépenses par magasin, prix qui augmentent, magasin le moins cher par article, achats par convive d'une édition à l'autre.","Fiche article (clic sur un article) : stock et date de comptage, dernier prix, évolution sur un an, achats avec justificatif, comparaison des magasins, consommation par événement.","Résultat d'un événement : marge globale de la buvette (recettes de la buvette moins boissons achetées) ; l'analyse par produit et le mode soirée ne sont plus proposés."]],
   ["19.5","2026-12-01",["Refonte, étape 5 : Comptes simplifié en 3 vues, Toutes, Sans justificatif et À régler (avec leur nombre).","Bandeau mensuel « Rapprochement à faire » : télécharger la sauvegarde, la déposer à Claude avec le relevé PDF de la banque, puis « Marquer comme fait ».","Le pointage avec un relevé CSV passe dans « Plus » ; plus de sous-onglets sur Comptes."]],
   ["19.4","2026-12-01",["Refonte, étape 4 (fin) : le stock affiche « Compté le » pour chaque article ; après cette date, la quantité est calculée d'après les mouvements.","Inventaire partiel : seuls les articles comptés sont mis à jour, les autres gardent leur stock.","Comptage après un événement : la date du comptage est retenue pour chaque article compté ; la consommation est marquée « estimée » si le stock de départ n'avait jamais été compté.","Courses : calculées par défaut d'après les achats de la dernière édition, moins le stock connu (le calcul d'après le consommé reste au choix)."]],
@@ -4860,6 +4861,30 @@ document.addEventListener("click",e=>{if(e.target.id==="hLater"){localStorage.re
   document.addEventListener("touchstart",e=>{if(!MOB())return;const l=e.target.closest("ul.todo li");if(!l||e.target.closest("a,button"))return;li=l;x0=e.touches[0].clientX;y0=e.touches[0].clientY;dx=0;lock=0;},{passive:true});
   document.addEventListener("touchmove",e=>{if(!li)return;const mx=e.touches[0].clientX-x0,my=e.touches[0].clientY-y0;if(!lock){if(Math.abs(my)>10){li=null;return;}if(Math.abs(mx)>12)lock=1;else return;}dx=Math.min(0,mx);li.classList.add("swiping");li.style.transform=`translateX(${dx}px)`;},{passive:true});
   document.addEventListener("touchend",()=>{if(!li)return;const l=li;li=null;l.classList.remove("swiping");l.style.transform="";if(dx<-90){const m=laterGet();m[l.dataset.k]=Date.now()+864e5;localStorage.setItem("cahier-plustard",JSON.stringify(m));buzz();todoLater();flash("Remis à demain.");}});
+})();
+
+/* --- clavier du téléphone (19.6.1) : barre du bas masquée pendant la saisie, page recalée à la fermeture ---
+   Sur iPhone, après la fermeture du clavier, la zone d'affichage reste décalée et la barre fixée en bas
+   se retrouve au milieu de l'écran jusqu'au prochain défilement. */
+(function(){
+  const typing=el=>!!el&&(el.tagName==="TEXTAREA"||el.tagName==="SELECT"||(el.tagName==="INPUT"&&!/^(checkbox|radio|button|submit|reset|file|range|color)$/i.test(el.type))||el.isContentEditable);
+  let t=null;
+  const relayout=()=>{
+    document.body.classList.remove("kb");
+    // force le navigateur à recalculer la position des éléments fixes
+    requestAnimationFrame(()=>{window.scrollTo(window.scrollX,window.scrollY);});
+  };
+  document.addEventListener("focusin",e=>{if(typing(e.target)){clearTimeout(t);document.body.classList.add("kb");}});
+  document.addEventListener("focusout",()=>{clearTimeout(t);t=setTimeout(()=>{if(!typing(document.activeElement))relayout();},120);});
+  const vv=window.visualViewport;
+  if(vv){
+    let open=false;
+    vv.addEventListener("resize",()=>{
+      const nowOpen=vv.height<window.innerHeight*0.78;
+      if(open&&!nowOpen)relayout();
+      open=nowOpen;
+    });
+  }
 })();
 
 /* --- tirer vers le bas pour actualiser, glisser depuis le bord gauche pour revenir --- */
