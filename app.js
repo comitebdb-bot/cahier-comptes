@@ -345,6 +345,8 @@ const evSortKey=x=>evDate(x)||(yearOf(x.name)?yearOf(x.name)+"-12-31":"9999");
 const peakOk=x=>{const p=peakDate(x.ev),y=yearOf(x.name);return !!p&&(!y||+p.slice(0,4)===y);};
 const dateSuspecte=x=>{const m=x.managed,e=x.ev;if(!m||!m.debut)return false;const y=yearOf(x.name);if(y&&+m.debut.slice(0,4)<y)return true;if(!e||m.debut!==e.first)return false;const p=peakDate(e);return !!p&&Math.abs(Date.parse(p)-Date.parse(m.debut))>45*864e5;};
 const isOpen=x=>!!(x.managed&&x.managed.statut!=="clos");
+// 19.7 : rubriques permanentes (fonctionnement, adhésions…) : ni date ni budget à réclamer
+const evPerma=n=>/^(FONCTIONNEMENT|FRAIS|ADH[EÉ]SIONS?|COTISATIONS?|ADMIN|HORS|AUTRE|G[EÉ]N[EÉ]RAL|DIVERS)/i.test(String(n||""));
 function eventOptions(cur,date){
   const yr=String(date||today()).slice(0,4), vals=new Set();
   const o=(v,l)=>{vals.add(v);return `<option value="${esc(v)}">${esc(l||v)}</option>`;};
@@ -378,10 +380,10 @@ function linesTable(ls,opt){
   const head=`<thead><tr>${sel?`<th class="sel"><input type="checkbox" id="selAll" aria-label="Tout sélectionner"></th>`:""}${opt.check?"<th>Vérifié</th>":""}<th></th><th>Date</th><th>Événement</th><th>Intitulé</th><th>Catégorie</th><th class="r">Recette</th><th class="r">Dépense</th><th>Paiement</th><th>Commentaire</th>${opt.check?"":"<th>Vérifié</th>"}${w?"<th></th>":""}</tr></thead>`;
   const JOURS=["Dimanche","Lundi","Mardi","Mercredi","Jeudi","Vendredi","Samedi"], MOISL=["janvier","février","mars","avril","mai","juin","juillet","août","septembre","octobre","novembre","décembre"];
   const dayLbl=iso=>{if(!iso)return "Sans date";const d=new Date(iso+"T12:00:00");return `${JOURS[d.getDay()]} ${d.getDate()} ${MOISL[d.getMonth()]} ${d.getFullYear()}`;};
-  const ncol=13; let lastDay=null; const dayTot={}; if(opt.group)for(const l of ls){const k=l.iso||"";dayTot[k]=(dayTot[k]||0)+l.rec-l.dep;}
+  const ncol=13; let lastDay=null; const dayTot={}, dayN={}; if(opt.group)for(const l of ls){const k=l.iso||"";dayTot[k]=(dayTot[k]||0)+l.rec-l.dep;dayN[k]=(dayN[k]||0)+1;}
   if(opt.lim)ls=ls.slice(0,opt.lim);
   const rows=ls.map(l=>{
-    let dh=""; if(opt.group&&(l.iso||"")!==lastDay){lastDay=l.iso||"";dh=`<tr class="dayh"><td colspan="${ncol}"><span>${esc(dayLbl(l.iso))}</span><span class="num">${sg(dayTot[lastDay])}</span></td></tr>`;}
+    let dh=""; if(opt.group&&(l.iso||"")!==lastDay){lastDay=l.iso||"";dh=`<tr class="dayh"><td colspan="${ncol}"><span>${esc(dayLbl(l.iso))}</span>${dayN[lastDay]>1?`<span class="num">${sg(dayTot[lastDay])}</span>`:""}</td></tr>`;}
     const u=/https?:\/\/\S+/.exec(l.com);
     const com=u?(esc(l.com.replace(u[0],"").replace(/[:\s]+$/,""))+` <a href="${esc(u[0])}" target="_blank" rel="noopener">pièce</a>`):esc(l.com);
     const chk=opt.check?`<td class="c-ptc"><input type="checkbox" data-pt="${esc(l.id)}" ${l.pointe?"checked":""} ${w?"":"disabled"} aria-label="Vu en banque"></td>`:"";
@@ -550,11 +552,11 @@ function rapproDue(){
 function renderRappro(){
   const el=$("rapBanner"); if(!el)return; const r=canWrite()?rapproDue():null; el.hidden=!r; if(!r)return;
   const last=(P().rappro||{}); 
-  el.innerHTML=`<div class="row between"><div><b>Rapprochement de ${esc(r.label)} à faire</b><div class="small">Téléchargez la sauvegarde, puis déposez-la à Claude avec le relevé PDF de la banque : il vous renvoie ce qui manque ou ne correspond pas.${last.mois?` <span class="muted">Dernier fait : ${esc(last.mois)}${last.par?` par ${esc(last.par)}`:""}.</span>`:""}</div></div>
-    <div class="row"><button type="button" class="mini" data-rapsave>Télécharger la sauvegarde</button><button type="button" class="mini primary" data-rapok="${r.ym}">Marquer comme fait</button></div></div>`;
+  el.innerHTML=`<div class="row between"><div><b>Rapprochement de ${esc(r.label)} à faire</b><div class="small">Exportez les opérations du mois, puis déposez ce fichier à Claude avec le relevé PDF de la banque : il vous renvoie ce qui manque ou ne correspond pas. Seules les opérations du mois partent, sans annonceurs, donateurs ni membres.${last.mois?` <span class="muted">Dernier fait : ${esc(last.mois)}${last.par?` par ${esc(last.par)}`:""}.</span>`:""}</div></div>
+    <div class="row"><button type="button" class="mini" data-rapsave="${r.ym}">Exporter les opérations du mois</button><button type="button" class="mini primary" data-rapok="${r.ym}">Marquer comme fait</button></div></div>`;
 }
 document.addEventListener("click",async e=>{
-  if(e.target.closest("[data-rapsave]")){exportXlsx();return;}
+  const rs=e.target.closest("[data-rapsave]"); if(rs){const ym=rs.dataset.rapsave; const ls=M.lines.filter(l=>(l.iso||"").startsWith(ym)); if(!ls.length){flash("Aucune opération en "+ym+".");return;} exportCsv(ls,`rapprochement-${ym}.csv`); return;}
   const b=e.target.closest("[data-rapok]"); if(!b)return;
   const ym=b.dataset.rapok, [y,m]=ym.split("-");
   if(!await ask(`Le rapprochement de ${MOISL[+m-1]} ${y} est fait : le relevé de la banque correspond au cahier ?`,"Oui, c'est fait"))return;
@@ -594,7 +596,7 @@ function renderEvenements(){
     const stp=!m?`<span class="pill warn">Non listé</span>`:m.statut==="clos"?`<span class="pill neutral">Clos</span>`:`<span class="pill good">En cours</span>`;
     const dates=m&&m.debut?(dateSuspecte(x)?`<span class="pill warn">À vérifier</span> ${fd(m.debut)}`:fd(m.debut)+(m.fin&&m.fin!==m.debut?" → "+fd(m.fin):"")):`<span class="pill warn">Date à saisir</span>${evDate(x)?` <span class="muted">≈ ${fd(evDate(x))}</span>`:""}`;
     const note=(m&&m.note)||(b&&b.note);
-    return `<tr><td><button type="button" class="link" data-ev="${esc(x.name)}"><b>${esc(x.name)}</b></button>${m&&m.sous&&m.sous.length?`<div class="small muted">Sous-rubriques : ${esc(m.sous.join(", "))}</div>`:""}${note?`<div class="small muted">${esc(note)}</div>`:""}</td><td class="small num">${dates}</td><td>${stp}</td><td class="r num">${b?fm(b.recettes):"·"}</td><td class="r num">${e?fm(rr):"·"}</td><td class="r num">${b?fm(b.depenses):"·"}</td><td class="r num">${e?fm(rd):"·"}</td><td class="r num">${b?sg(pr):"·"}</td><td class="r num ${cls(res)}">${e?sg(res):"·"}</td><td class="r num ${b&&e?cls(res-pr):""}">${b&&e?sg(res-pr):"·"}</td><td>${bst}</td>${w?`<td><button type="button" class="mini" data-evedit="${esc(x.name)}">${m?"Modifier":"Ajouter à la liste"}</button></td>`:""}</tr>`;
+    return `<tr><td><button type="button" class="link" data-ev="${esc(x.name)}"><b>${esc(x.name)}</b></button>${m&&m.sous&&m.sous.length?`<div class="small muted">Sous-rubriques : ${esc(m.sous.join(", "))}</div>`:""}${note?`<div class="small muted">${esc(note)}</div>`:""}</td><td class="small num">${dates}</td><td>${stp}</td><td class="r num">${b?fm(b.recettes):"·"}</td><td class="r num">${e?fm(rr):"·"}</td><td class="r num">${b?fm(b.depenses):"·"}</td><td class="r num">${e?fm(rd):"·"}</td><td class="r num ${b?"":"nil"}">${b?sg(pr):"·"}</td><td class="r num ${cls(res)} ${e?"":"nil"}">${e?sg(res):"·"}</td><td class="r num ${b&&e?cls(res-pr):""}">${b&&e?sg(res-pr):"·"}</td><td>${bst}</td>${w?`<td><button type="button" class="mini" data-evedit="${esc(x.name)}">${m?"Modifier":"Ajouter à la liste"}</button></td>`:""}</tr>`;
   }).join(""):`<tr><td colspan="12" class="muted">Aucun événement.</td></tr>`)+`</tbody>`;
   $("evAll").disabled=!list.some(x=>!x.managed&&x.ev);
   const sus=list.filter(dateSuspecte); $("evFix").hidden=!sus.length; $("evFix").textContent=`Corriger ${sus.length} date(s) à vérifier`;
@@ -1051,6 +1053,8 @@ function show(){
   const r=ROUTES[h]; b.dataset.route=h;
   $("pgTitle").textContent=r.title;
   document.querySelectorAll("#sideNav a[data-sec],#sideNav2 a[data-sec],.botnav a[data-sec]").forEach(a=>a.classList.toggle("on",a.dataset.sec===r.sec));
+  // téléphone : une rubrique absente de la barre du bas (Stock, bilans, réglages…) allume « Plus »
+  {const bn=[...document.querySelectorAll(".botnav a[data-sec]")];if(!bn.some(a=>a.dataset.sec===r.sec)){const pl=bn.find(a=>a.dataset.sec==="plus");if(pl)pl.classList.add("on");}}
   const sub=r.sub?SUBS[r.sub]:null;
   $("subnav").hidden=!sub; $("subnav").classList.remove("temps"); $("subnav2").hidden=true;
   $("subnav").innerHTML=sub?sub.map(([k,l])=>`<a href="#${k}" class="${k===h?"on":""}">${esc(l)}</a>`).join(""):"";
@@ -2073,10 +2077,10 @@ function exportXlsx(){
   try{localStorage.setItem("cahier-derniere-sauvegarde",today());}catch(e){}
   renderLines();
 }
-function exportCsv(lines){
+function exportCsv(lines,fname){
   const ls=lines||M.lines, q=v=>`"${String(v==null?"":v).replace(/"/g,'""')}"`, n=v=>v?v.toFixed(2).replace(".",","):"";
   const rows=[["Compte","Date","EVENEMENT","Designation","Recettes (€)","Dépenses (€)","Type de Payement","Commentaires","Pointé","Poste"].map(q).join(";"),...ls.map(l=>[l.acc==="LA"?"Livret A":"Compte courant",fdate(l.iso),l.evt,l.des,n(l.rec),n(l.dep),l.type,l.com,l.pointe?"oui":"",l.cat].map(q).join(";"))];
-  download(new Blob(["﻿"+rows.join("\r\n")],{type:"text/csv;charset=utf-8"}),`cahier-des-comptes-${today()}.csv`);
+  download(new Blob(["﻿"+rows.join("\r\n")],{type:"text/csv;charset=utf-8"}),fname||`cahier-des-comptes-${today()}.csv`);
 }
 $("xXlsx").onclick=exportXlsx; $("xCsv").onclick=()=>exportCsv();
 
@@ -3097,11 +3101,11 @@ function renderAccueil(){
   if(rel.length)add(rel.length,`encart(s) ${ay} à relancer ou promis (${fm(sumOf(rel,a=>+a.encarts[ay].montant||0))})`,"#encarts");
   if(S.articles.length){const st=stockState(), al=S.articles.filter(a=>a.actif!==false&&(+a.seuil>0&&st.get(a.id).qty<+a.seuil));if(al.length)add(al.length,"article(s) sous le seuil d'alerte, à racheter","#stock");}
   if(S.previsions.length){const pj=projection(), bl=pj.rows.find(x=>x.solde<pj.seuil);if(bl)add("!",`trésorerie prévue sous ${fm0(pj.seuil)} en ${esc(monthLabel(bl.ym))} (${fm0(bl.solde)})`,"#tresorerie","bad");}
-  for(const x of evList().filter(isOpen)){if(!pvLines(x.name).length&&!S.budgets.some(b=>eventKey(b.evenement).parent===x.name))add("—",`${esc(x.name)} n'a pas encore de budget`,ficheHash(x.name,"budget"),"neutral");}
+  for(const x of evList().filter(x=>isOpen(x)&&!evPerma(x.name))){if(!pvLines(x.name).length&&!S.budgets.some(b=>eventKey(b.evenement).parent===x.name))add("—",`${esc(x.name)} n'a pas encore de budget`,ficheHash(x.name,"budget"),"neutral");}
   if(w){const t=today(), lim14=new Date(Date.now()+14*864e5).toISOString().slice(0,10);
     for(const x of evList().filter(x=>x.managed&&x.managed.debut&&x.managed.debut>=t&&x.managed.debut<=lim14&&!dateSuspecte(x)))
       if(!caisseOf(x.name).fonds)add("€",`fond de caisse à préparer pour ${esc(x.name)} (le ${fdate(x.managed.debut)})`,"",null,`<button type="button" class="mini primary" data-fond="${esc(x.name)}">Préparer</button>`);}
-  const nd=evList().filter(x=>x.managed&&(!x.managed.debut||dateSuspecte(x)));
+  const nd=evList().filter(x=>x.managed&&!evPerma(x.name)&&(!x.managed.debut||dateSuspecte(x)));
   if(nd.length)add(nd.length,`événement(s) sans date ou avec une date à vérifier (${esc(nd.slice(0,3).map(x=>x.name).join(", "))}${nd.length>3?"…":""})`,"#evenements","warn");
   const dv=M.lines.filter(l=>!l.iso||l.cat==="Divers").length;
   if(dv)add(dv,"opération(s) sans date ou classée(s) « Divers » à vérifier","#controles","neutral");
@@ -4266,7 +4270,7 @@ function openArtFiche(id){
   const pu=last?last.pu:(+a.prixAchat||0);
   const docOf=r=>{const e=r.ecr&&S.ecr.concat(S.aregler).find(z=>z.id===r.ecr);const pc=e&&(e.pieces||[])[0];return pc?`<a href="${esc(pc.u)}" target="_blank" rel="noopener">${esc((pc.n||"Justificatif").slice(0,28))}</a>`:e?`<span class="small muted">${esc((e.designation||"").slice(0,30))}</span>`:"·";};
   const mags=new Map(); for(const r of rs){if(!(r.pu>0))continue;const x=mags.get(r.fk)||{l:r.fl,last:0,sum:0,q:0,n:0};x.last=r.pu;x.sum+=r.val;x.q+=r.q;x.n++;mags.set(r.fk,x);}
-  $("afBody").innerHTML=`<div class="row between"><div><h2 style="margin:0">${esc(a.nom)}</h2><div class="small muted">${[a.categorie,four&&"acheté chez "+four,+a.colisage>1&&"par "+qfmt(a.colisage),eans.length&&"code-barres "+eans.join(", ")].filter(Boolean).map(esc).join(" · ")}</div></div>${canStock()?`<button type="button" class="mini" data-arted="${esc(id)}">Modifier l'article</button>`:""}</div>
+  $("afBody").innerHTML=`<div class="row between"><div><h2 style="margin:0">${esc(a.nom)}</h2><div class="small muted">${[a.categorie,four&&"acheté chez "+four,+a.colisage>1&&"par "+qfmt(a.colisage),eans.length&&"code-barres "+eans.join(", ")].filter(Boolean).map(esc).join(" · ")}</div></div>${canStock()?`<button type="button" class="mini" data-artmv="${esc(id)}">Mouvement</button> <button type="button" class="mini" data-arted="${esc(id)}">Modifier l'article</button>`:""}</div>
     <div class="tiles">
       <div class="tile acc"><h3>En réserve</h3><div class="v">${qfmt(s.qty)} <span class="small">${esc(a.unite||"")}</span></div><div class="s">${s.cnt?"compté le "+fdate(s.cnt)+(s.since?", calculé depuis":""):"jamais compté : calculé"}${+a.seuil?" · seuil "+qfmt(a.seuil):""}</div></div>
       <div class="tile"><h3>Dernier prix payé</h3><div class="v">${last?fm(last.pu):"·"}</div><div class="s">${last?`${esc(last.fl)} · ${fdate(last.date)}`:"aucun achat enregistré"}</div></div>
@@ -4278,7 +4282,7 @@ function openArtFiche(id){
   if(!$("dlgAF").open)$("dlgAF").showModal();
 }
 document.addEventListener("click",e=>{const t=e.target.closest("[data-artfi]");if(t){e.preventDefault();openArtFiche(t.dataset.artfi);}});
-$("dlgAF").addEventListener("click",e=>{if(e.target.closest("[data-arted]"))$("dlgAF").close();});
+$("dlgAF").addEventListener("click",e=>{if(e.target.closest("[data-arted],[data-artmv]"))$("dlgAF").close();});
 
 // Résultat : marge globale de la buvette (les ventes par produit ne sont pas comptées)
 function renderBuvMarge(e){
@@ -4294,8 +4298,9 @@ function renderBuvMarge(e){
     <p class="small muted" style="margin:0">Les ventes par produit ne sont pas comptées : la marge est calculée sur le total. Les boissons restées en réserve ne sont pas déduites.</p>`;
 }
 
-const APP_VERSION="19.6.2", APP_DATE="2026-12-02";
+const APP_VERSION="19.7", APP_DATE="2026-12-02";
 const CHANGELOG=[
+  ["19.7","2026-12-02",["Téléphone : « Comptes » revient dans la barre du bas ; Stock passe dans « Plus », qui est allégé (créations rares retirées, doublons supprimés, flèches).","Stock : liste compacte (article, quantité, état) ; toucher un article ouvre sa fiche, avec « Mouvement » et « Modifier ».","Événements : une ligne par événement (résultat et prévu), toute la ligne ouvre la fiche ; la fiche affiche Préparer · Clôturer · Résultat, sous-onglets sur une ligne.","Liste de clôture : bouton sous le texte.","Comptes : date non répétée, total du jour seulement s'il y a plusieurs opérations ; rapprochement : « Exporter les opérations du mois » (fichier limité au mois) au lieu de la sauvegarde complète.","Saisie : barre Annuler · + Autre · Enregistrer sur une ligne, Dupliquer et Supprimer à part ; seuls les événements en cours en raccourci.","Accueil : plus de rappel de budget ou de date pour les rubriques permanentes (fonctionnement…).","Pluriels accordés, boutons de 44 px minimum, bordures de champ plus visibles."]],
   ["19.6.2","2026-12-02",["Téléphone : dans toutes les fenêtres (saisie d'une opération, etc.), la barre Enregistrer / Annuler reste collée en bas de l'écran pendant le défilement ; la fenêtre ne dépasse plus la hauteur visible.","iPhone : le champ Date ne déborde plus à droite."]],
   ["19.6.1","2026-12-02",["Téléphone : la barre du bas ne se retrouve plus au milieu de l'écran après une saisie ou pendant le défilement (barre masquée pendant que le clavier est ouvert, page recalée à sa fermeture, barre opaque sans effet de flou, fond figé)."]],
   ["19.6","2026-12-01",["Refonte, étape 6 : écran « Achats et consommation » (Stock) calculé à partir des tickets et factures lus : dépenses par magasin, prix qui augmentent, magasin le moins cher par article, achats par convive d'une édition à l'autre.","Fiche article (clic sur un article) : stock et date de comptage, dernier prix, évolution sur un an, achats avec justificatif, comparaison des magasins, consommation par événement.","Résultat d'un événement : marge globale de la buvette (recettes de la buvette moins boissons achetées) ; l'analyse par produit et le mode soirée ne sont plus proposés."]],
@@ -4684,8 +4689,9 @@ new MutationObserver(()=>{if(CFY)return;CFY=requestAnimationFrame(()=>{CFY=0;car
 function renderEvChips(){
   const box=$("eEvChips"); if(!box)return;
   const sel=$("eEvt"), opts=[...sel.options].map(o=>o.value).filter(v=>v&&v!=="__new");
-  const recent=[]; for(const l of M.lines.slice().reverse()){const p=l.kind==="event"?l.parent:null;if(p&&opts.includes(p)&&!recent.includes(p))recent.push(p);if(recent.length>=3)break;}
   const open=evList().filter(x=>isOpen(x)).map(x=>x.name).filter(n=>opts.includes(n));
+  // 19.7 : seuls les événements en cours (les clos ne sont plus proposés en raccourci)
+  const recent=[]; for(const l of M.lines.slice().reverse()){const p=l.kind==="event"?l.parent:null;if(p&&open.includes(p)&&!recent.includes(p))recent.push(p);if(recent.length>=3)break;}
   const list=[...new Set([...open.slice(0,3),...recent])].slice(0,4);
   const hors=opts.find(v=>/^hors/i.test(v)||/AUTRE/.test(v));
   if(hors&&!list.includes(hors))list.push(hors);
@@ -4862,6 +4868,36 @@ document.addEventListener("click",e=>{if(e.target.id==="hLater"){localStorage.re
   document.addEventListener("touchstart",e=>{if(!MOB())return;const l=e.target.closest("ul.todo li");if(!l||e.target.closest("a,button"))return;li=l;x0=e.touches[0].clientX;y0=e.touches[0].clientY;dx=0;lock=0;},{passive:true});
   document.addEventListener("touchmove",e=>{if(!li)return;const mx=e.touches[0].clientX-x0,my=e.touches[0].clientY-y0;if(!lock){if(Math.abs(my)>10){li=null;return;}if(Math.abs(mx)>12)lock=1;else return;}dx=Math.min(0,mx);li.classList.add("swiping");li.style.transform=`translateX(${dx}px)`;},{passive:true});
   document.addEventListener("touchend",()=>{if(!li)return;const l=li;li=null;l.classList.remove("swiping");l.style.transform="";if(dx<-90){const m=laterGet();m[l.dataset.k]=Date.now()+864e5;localStorage.setItem("cahier-plustard",JSON.stringify(m));buzz();todoLater();flash("Remis à demain.");}});
+})();
+
+/* --- pluriels (19.7) : « 3 article(s) » devient « 3 articles », « 1 article(s) » devient « 1 article ».
+   Le nombre est cherché avant le mot dans le même texte, sinon dans l'élément précédent (ex. <b>3</b> article(s)). --- */
+(function(){
+  const numIn=t=>{const m=String(t||"").match(/(\d[\d\s  ]*(?:,\d+)?)(?!.*\d)/s);return m?parseFloat(m[1].replace(/[\s  ]/g,"").replace(",",".")):null;};
+  const prevText=n=>{let p=n.previousSibling;while(p&&!(p.textContent||"").trim())p=p.previousSibling;if(!p&&n.parentNode&&n.parentNode!==document.body){p=n.parentNode.previousSibling;while(p&&!(p.textContent||"").trim())p=p.previousSibling;}return p?p.textContent:"";};
+  const fix=node=>{
+    const t=node.nodeValue; if(!t||t.indexOf("(s)")<0)return;
+    let last=null;
+    const out=t.replace(/(\d[\d\s  ]*(?:,\d+)?)|\(s\)/g,(m,num)=>{
+      if(num){last=parseFloat(num.replace(/[\s  ]/g,"").replace(",","."));return m;}
+      if(last==null)last=numIn(prevText(node));
+      if(last==null)return m;
+      return Math.abs(last)>=2?"s":"";
+    });
+    if(out!==t)node.nodeValue=out;
+  };
+  const walk=root=>{
+    if(root.nodeType===3){fix(root);return;}
+    if(root.nodeType!==1||/^(SCRIPT|STYLE|TEXTAREA|INPUT)$/.test(root.tagName))return;
+    const w=document.createTreeWalker(root,NodeFilter.SHOW_TEXT); let n; const ns=[];
+    while((n=w.nextNode()))if(n.nodeValue.indexOf("(s)")>=0)ns.push(n);
+    ns.forEach(fix);
+  };
+  let q=new Set(), sch=false;
+  const flush=()=>{sch=false;const a=[...q];q.clear();a.forEach(walk);};
+  new MutationObserver(ms=>{for(const m of ms){if(m.type==="characterData")q.add(m.target);else m.addedNodes.forEach(x=>q.add(x));}if(!sch){sch=true;requestAnimationFrame(flush);}})
+    .observe(document.body,{childList:true,subtree:true,characterData:true});
+  walk(document.body);
 })();
 
 /* --- clavier du téléphone (19.6.1) : barre du bas masquée pendant la saisie, page recalée à la fermeture ---
