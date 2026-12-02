@@ -898,3 +898,11 @@ html[data-theme] input:focus,html[data-theme] select:focus,html[data-theme] text
   .edacts button{border:0;background:none;padding:0 4px;min-height:44px;color:var(--muted)}
   .edacts button.danger{color:var(--bad)}
 }
+
+/* ================= 19.8 ================= */
+/* « Pas de justificatif » : seulement pour une dépense sans pièce jointe */
+#fE:has(#eRec:checked) #eSJL,#fE:has(#ePieces>:not(.muted)) #eSJL{display:none}
+/* case « Vérifiée » dans la liste des opérations */
+.ptlab{display:inline-flex;align-items:center;gap:6px;cursor:pointer;color:var(--muted);font-size:13px;white-space:nowrap;min-height:44px;padding:0 2px;margin:-12px 0}
+.ptlab input{width:20px;height:20px;margin:0;accent-color:var(--good);cursor:pointer}
+.ptlab:has(input:checked){color:var(--good);font-weight:600}

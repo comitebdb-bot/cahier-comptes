@@ -388,7 +388,7 @@ function linesTable(ls,opt){
     const com=u?(esc(l.com.replace(u[0],"").replace(/[:\s]+$/,""))+` <a href="${esc(u[0])}" target="_blank" rel="noopener">pièce</a>`):esc(l.com);
     const chk=opt.check?`<td class="c-ptc"><input type="checkbox" data-pt="${esc(l.id)}" ${l.pointe?"checked":""} ${w?"":"disabled"} aria-label="Vu en banque"></td>`:"";
     const s=sel?`<td class="sel"><input type="checkbox" data-sel="${esc(l.id)}" ${SEL.has(l.id)?"checked":""} aria-label="Sélectionner"></td>`:"";
-    return dh+`<tr class="lr ${sel&&SEL.has(l.id)?"picked":""}" data-row="${esc(l.id)}">${s}${chk}<td class="c-ic"><span class="io ${l.rec?"in":"out"}" aria-hidden="true"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="${l.rec?"M17 7L7 17M7 9v8h8":"M7 17L17 7M9 7h8v8"}"/></svg></span></td><td class="num c-date">${fdate(l.iso)}</td><td class="small c-evt">${l.acc==="LA"?"Livret A · ":""}${esc(l.evt.trim())}</td><td class="c-des">${esc(l.des)}${l.pieces?(l.pieces[0].u?`<a class="pc" href="${esc(l.pieces[0].u)}" target="_blank" rel="noopener" title="${esc(l.pieces.map(d=>d.n).join(", "))}">${ICON_CLIP}${l.pieces.length>1?`<span class="small muted">${l.pieces.length}</span>`:""}</a>`:ICON_CLIP):""}</td><td class="small c-cat ${l.poste?"":"muted"}">${esc(l.cat)}</td><td class="r num pos c-rec">${l.rec?fm(l.rec):""}</td><td class="r num neg c-dep">${l.dep?fm(l.dep):""}</td><td class="small c-type">${esc(l.type)}</td><td class="small muted c-com">${com}</td>${opt.check?"":`<td class="small c-pt">${l.pointe?"✓ vérifié":""}</td>`}${w?`<td class="c-act"><button type="button" class="mini" data-edit="${esc(l.id)}">Modifier</button></td>`:""}</tr>`;
+    return dh+`<tr class="lr ${sel&&SEL.has(l.id)?"picked":""}" data-row="${esc(l.id)}">${s}${chk}<td class="c-ic"><span class="io ${l.rec?"in":"out"}" aria-hidden="true"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="${l.rec?"M17 7L7 17M7 9v8h8":"M7 17L17 7M9 7h8v8"}"/></svg></span></td><td class="num c-date">${fdate(l.iso)}</td><td class="small c-evt">${l.acc==="LA"?"Livret A · ":""}${esc(l.evt.trim())}</td><td class="c-des">${esc(l.des)}${l.pieces?(l.pieces[0].u?`<a class="pc" href="${esc(l.pieces[0].u)}" target="_blank" rel="noopener" title="${esc(l.pieces.map(d=>d.n).join(", "))}">${ICON_CLIP}${l.pieces.length>1?`<span class="small muted">${l.pieces.length}</span>`:""}</a>`:ICON_CLIP):""}</td><td class="small c-cat ${l.poste?"":"muted"}">${esc(l.cat)}</td><td class="r num pos c-rec">${l.rec?fm(l.rec):""}</td><td class="r num neg c-dep">${l.dep?fm(l.dep):""}</td><td class="small c-type">${esc(l.type)}</td><td class="small muted c-com">${com}</td>${opt.check?"":`<td class="small c-pt">${w?`<label class="ptlab"><input type="checkbox" data-pt="${esc(l.id)}" ${l.pointe?"checked":""}><span>Vérifiée</span></label>`:(l.pointe?"✓ vérifiée":"")}</td>`}${w?`<td class="c-act"><button type="button" class="mini" data-edit="${esc(l.id)}">Modifier</button></td>`:""}</tr>`;
   }).join("");
   return head+`<tbody>${rows||`<tr><td colspan="13" class="muted">Aucune opération.</td></tr>`}</tbody>`;
 }
@@ -1146,7 +1146,7 @@ function openEcriture(id,preset){
   const amt=rec?+e.recette:+e.depense||0; $("eAmt").value=amt?amt.toFixed(2).replace(".",","):"";
   $("eType").innerHTML=typeOptions(e.type||"Virement");
   $("ePoste").innerHTML=posteOptions("",e.poste||"");
-  $("eCom").value=e.commentaire||""; $("ePt").checked=!!e.pointe; $("eAR").checked=isAR(e); $("eFrais").checked=true;
+  $("eCom").value=e.commentaire||""; $("ePt").checked=!!e.pointe; $("eSJ").checked=!!e.sansJustif; $("eAR").checked=isAR(e); $("eFrais").checked=true;
   ePieces=JSON.parse(JSON.stringify(e.pieces||[]));if($("ePieces"))renderEPieces(); eTicket=editing&&editing.ticketLignes&&editing.ticketLignes.length?editing.ticketLignes:null; eTicketTxt=""; eStockUI();
   $("eDel").hidden=$("eDup").hidden=!editing; $("eNext").hidden=!!editing; $("eErr").hidden=true;
   const seen=new Set(), des=[];
@@ -1174,7 +1174,7 @@ async function saveE(next){
   if(!$("eDes").value.trim())return fail("Saisissez un intitulé.");
   if(!(amt>0))return fail("Le montant doit être un nombre positif, par exemple 125,50.");
   const rec=$("eRec").checked;
-  const data={compte:$("eAcc").value,date:$("eDate").value||null,evenement:evt,designation:$("eDes").value.trim(),recette:rec?amt:0,depense:rec?0:amt,type:$("eType").value,commentaire:$("eCom").value.trim(),pointe:$("ePt").checked&&!$("eAR").checked,poste:$("ePoste").value,pieces:ePieces.slice(),statut:$("eAR").checked?"aregler":""};
+  const data={compte:$("eAcc").value,date:$("eDate").value||null,evenement:evt,designation:$("eDes").value.trim(),recette:rec?amt:0,depense:rec?0:amt,type:$("eType").value,commentaire:$("eCom").value.trim(),pointe:$("ePt").checked&&!$("eAR").checked,poste:$("ePoste").value,pieces:ePieces.slice(),sansJustif:!rec&&$("eSJ").checked&&!ePieces.length,statut:$("eAR").checked?"aregler":""};
   if(eTicket&&!rec)data.ticketLignes=eTicket.map(l=>Object.assign({label:l.label,q:l.q,pu:l.pu},l.ean?{ean:l.ean}:{}));
   if(eTicketTxt&&!rec)data.ticketTexte=eTicketTxt;
   const ops=[], jr=[];
@@ -3128,7 +3128,7 @@ function renderAccueil(){
 function cloStatus(name){
   const e=M.events.find(x=>x.name===name), ls=e?e.lines:[], x=evList().find(y=>y.name===name), m=x&&x.managed, d0=(m&&m.debut)||"";
   const recs=ls.filter(l=>l.rec>0&&!l.fdc), deps=ls.filter(l=>l.dep>0&&!l.fdc);
-  const sansPj=deps.filter(l=>{const o=S.ecr.find(z=>z.id===l.id);return !(o&&o.pieces&&o.pieces.length);});
+  const sansPj=deps.filter(l=>{const o=S.ecr.find(z=>z.id===l.id);return !(o&&((o.pieces&&o.pieces.length)||o.sansJustif));});
   const cpt=S.mouvements.some(z=>z.evenement&&eventKey(z.evenement).parent===name&&(z.type==="sortie"||z.type==="retour")&&(!d0||String(z.date||"")>=d0));
   const c=caisseOf(name), caisse=c.fonds>0||c.sessions.length>0, dep=!caisse||c.reste<=0.005;
   const items=[
@@ -3203,7 +3203,7 @@ document.addEventListener("click",e=>{
 let opView="all";
 const OPV=[["all","Toutes"],["pj","Sans justificatif"],["ar","À régler"]];
 // dépense sans facture ni ticket (hors virements internes, fonds de caisse, frais et prélèvements bancaires)
-const sansPj=l=>l.dep>0&&!l.fdc&&l.kind!=="interne"&&!/pr[ée]l[eè]vement|frais|commission|cotisation carte/i.test(l.type+" "+l.des)&&!((S.ecr.find(z=>z.id===l.id)||{}).pieces||[]).length;
+const sansPj=l=>l.dep>0&&!l.fdc&&l.kind!=="interne"&&!/pr[ée]l[eè]vement|frais|commission|cotisation carte/i.test(l.type+" "+l.des)&&!(()=>{const o=S.ecr.find(z=>z.id===l.id)||{};return (o.pieces||[]).length||o.sansJustif;})();
 function setOpView(v){
   opView=v; $("q").value=""; for(const id of ["fEv","fCat","fAcc","fPt","fDu","fAu"])$(id).value="";
   renderLines();
@@ -4298,8 +4298,9 @@ function renderBuvMarge(e){
     <p class="small muted" style="margin:0">Les ventes par produit ne sont pas comptées : la marge est calculée sur le total. Les boissons restées en réserve ne sont pas déduites.</p>`;
 }
 
-const APP_VERSION="19.7", APP_DATE="2026-12-02";
+const APP_VERSION="19.8", APP_DATE="2026-12-02";
 const CHANGELOG=[
+  ["19.8","2026-12-02",["Dépense : nouvelle case « Pas de justificatif » ; la dépense ne compte plus dans « Sans justificatif » ni dans la liste de clôture.","Comptes : case « Vérifiée » directement dans la liste des opérations (cocher = vue sur le relevé bancaire, enregistré dans le journal)."]],
   ["19.7","2026-12-02",["Téléphone : « Comptes » revient dans la barre du bas ; Stock passe dans « Plus », qui est allégé (créations rares retirées, doublons supprimés, flèches).","Stock : liste compacte (article, quantité, état) ; toucher un article ouvre sa fiche, avec « Mouvement » et « Modifier ».","Événements : une ligne par événement (résultat et prévu), toute la ligne ouvre la fiche ; la fiche affiche Préparer · Clôturer · Résultat, sous-onglets sur une ligne.","Liste de clôture : bouton sous le texte.","Comptes : date non répétée, total du jour seulement s'il y a plusieurs opérations ; rapprochement : « Exporter les opérations du mois » (fichier limité au mois) au lieu de la sauvegarde complète.","Saisie : barre Annuler · + Autre · Enregistrer sur une ligne, Dupliquer et Supprimer à part ; seuls les événements en cours en raccourci.","Accueil : plus de rappel de budget ou de date pour les rubriques permanentes (fonctionnement…).","Pluriels accordés, boutons de 44 px minimum, bordures de champ plus visibles."]],
   ["19.6.2","2026-12-02",["Téléphone : dans toutes les fenêtres (saisie d'une opération, etc.), la barre Enregistrer / Annuler reste collée en bas de l'écran pendant le défilement ; la fenêtre ne dépasse plus la hauteur visible.","iPhone : le champ Date ne déborde plus à droite."]],
   ["19.6.1","2026-12-02",["Téléphone : la barre du bas ne se retrouve plus au milieu de l'écran après une saisie ou pendant le défilement (barre masquée pendant que le clavier est ouvert, page recalée à sa fermeture, barre opaque sans effet de flou, fond figé)."]],
