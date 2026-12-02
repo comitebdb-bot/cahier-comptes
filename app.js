@@ -4294,8 +4294,9 @@ function renderBuvMarge(e){
     <p class="small muted" style="margin:0">Les ventes par produit ne sont pas comptées : la marge est calculée sur le total. Les boissons restées en réserve ne sont pas déduites.</p>`;
 }
 
-const APP_VERSION="19.6.1", APP_DATE="2026-12-02";
+const APP_VERSION="19.6.2", APP_DATE="2026-12-02";
 const CHANGELOG=[
+  ["19.6.2","2026-12-02",["Téléphone : dans toutes les fenêtres (saisie d'une opération, etc.), la barre Enregistrer / Annuler reste collée en bas de l'écran pendant le défilement ; la fenêtre ne dépasse plus la hauteur visible.","iPhone : le champ Date ne déborde plus à droite."]],
   ["19.6.1","2026-12-02",["Téléphone : la barre du bas ne se retrouve plus au milieu de l'écran après une saisie ou pendant le défilement (barre masquée pendant que le clavier est ouvert, page recalée à sa fermeture, barre opaque sans effet de flou, fond figé)."]],
   ["19.6","2026-12-01",["Refonte, étape 6 : écran « Achats et consommation » (Stock) calculé à partir des tickets et factures lus : dépenses par magasin, prix qui augmentent, magasin le moins cher par article, achats par convive d'une édition à l'autre.","Fiche article (clic sur un article) : stock et date de comptage, dernier prix, évolution sur un an, achats avec justificatif, comparaison des magasins, consommation par événement.","Résultat d'un événement : marge globale de la buvette (recettes de la buvette moins boissons achetées) ; l'analyse par produit et le mode soirée ne sont plus proposés."]],
   ["19.5","2026-12-01",["Refonte, étape 5 : Comptes simplifié en 3 vues, Toutes, Sans justificatif et À régler (avec leur nombre).","Bandeau mensuel « Rapprochement à faire » : télécharger la sauvegarde, la déposer à Claude avec le relevé PDF de la banque, puis « Marquer comme fait ».","Le pointage avec un relevé CSV passe dans « Plus » ; plus de sous-onglets sur Comptes."]],
